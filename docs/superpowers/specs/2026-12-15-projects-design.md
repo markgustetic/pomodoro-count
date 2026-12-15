@@ -347,7 +347,8 @@ not recompute project stats.
   └──────────────────────────────┘
 
   Finished
-   Tax return     12.5 h · Mar 3 – Apr 9
+   Tax return
+   12.5 h · Mar 3 – Apr 9
 ```
 
 - **Active cards** in ranking order. The header is a button that expands the
@@ -365,8 +366,9 @@ not recompute project stats.
   Reopen undoes it. While `canFinishProject` is false it is disabled, visibly
   (the styles branch on `ControlState`), with the tooltip "Finish the running
   session first".
-- **Finished** rows sit under a caption heading, newest first, each one line.
-  Expanding one shows pomodoros, days worked, the estimate comparison and the
+- **Finished** rows sit under a caption heading, newest first, each the name
+  over one line of total and dates (on one shared line, two dates with years
+  would truncate the name). Expanding one shows pomodoros, days worked, the estimate comparison and the
   trend ending at `finishedOn`, with **Reopen** and **Remove**. Remove opens
   `RemoveCategoryConfirmation`, which gains a `message` parameter so it can
   say "Its pomodoros stay in your history. Only this card is removed."
@@ -421,7 +423,7 @@ All in `Tests/PomodoroCountTests`, swift-testing, failing first.
   loads; a save writes schema 2; a round trip keeps all three.
 - `AppModel`: `addCategory(project:)`; `setProject` both ways and refusing a
   task; `finishProject` moves the row, keeps records, clears a pin on the
-  target, saves once, and is refused mid-session (running and paused) and for
+  target, and is refused mid-session (running and paused) and for
   a non-project; a finished name is unavailable to add, rename and the bucket;
   `reopenProject` restores goal and estimate at the end of the ranking;
   `removeFinishedProject` frees the name and keeps records;
