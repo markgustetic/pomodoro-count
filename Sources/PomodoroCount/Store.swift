@@ -5,9 +5,18 @@ import Foundation
 @MainActor
 extension AppModel {
 
-    /// Bumped only for changes an older build could not read correctly. Additive
-    /// fields don't need it — `Settings` decodes field-by-field with defaults.
-    nonisolated static let currentSchemaVersion = 1
+    /// Bumped only for changes an older build could not handle correctly.
+    /// Additive fields usually don't need it — `Settings` decodes
+    /// field-by-field with defaults.
+    ///
+    /// 2: records carry `minutes`, a category may carry `project`, and
+    /// settings hold `finishedProjects`. All additive, and a version-1 build
+    /// *reads* such a file correctly. The bump is for what it does next: it
+    /// saves in its own format, without them, and a record's length cannot be
+    /// worked out again afterwards. Seeing a newer version makes that build
+    /// copy the file aside first (see `load()`), which is the whole purpose
+    /// of the number.
+    nonisolated static let currentSchemaVersion = 2
 
     /// Internal rather than private so `StoreSeed` can write a store in the
     /// app's own format, instead of a JSON fixture in the test target that

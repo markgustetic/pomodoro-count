@@ -121,6 +121,26 @@ import Foundation
 @MainActor
 @Suite struct SchemaVersionTests {
 
+    /// Upgrading is silent: a v1 file loads whole, is not treated as foreign,
+    /// and the next save writes it as v2.
+    @Test func aVersionOneFileLoadsAndIsSavedAsVersionTwo() throws {
+        let url = try storeURL(containing: """
+        {"schemaVersion":1,"records":[{"id":"E0E4B0A0-0000-0000-0000-000000000000",\
+        "at":"2026-07-01T10:00:00Z","source":"manual","category":"Work"}],"settings":{}}
+        """)
+        let m = AppModel(storeURL: url)
+        #expect(m.records.first?.category == "Work")
+        m.settings.soundEnabled = false
+        m.logExternal()
+
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        #expect(json?["schemaVersion"] as? Int == 2)
+        #expect((json?["records"] as? [Any])?.count == 2)
+        let files = try FileManager.default.contentsOfDirectory(
+            atPath: url.deletingLastPathComponent().path)
+        #expect(!files.contains { $0.contains("backup") })
+    }
+
     @Test func savedFilesCarryTheCurrentSchemaVersion() throws {
         let (m, url) = makeModel()
         m.logExternal()

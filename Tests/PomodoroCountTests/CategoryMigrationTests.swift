@@ -28,8 +28,11 @@ import Foundation
         #expect(AppModel(storeURL: url).records.first?.category == nil)
     }
 
-    /// The optional field must not force a schema bump.
-    @Test func schemaVersionIsUnchanged() {
-        #expect(AppModel.currentSchemaVersion == 1)
+    /// 2 since records began carrying their length. The fields are additive,
+    /// and an older build reads a v2 file correctly — but it then saves
+    /// without them, and a record's length cannot be worked out again. The
+    /// bump is what makes that older build keep a copy first.
+    @Test func theSchemaIsVersionTwo() {
+        #expect(AppModel.currentSchemaVersion == 2)
     }
 }

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Pomodoros remember how long they were.** Each one now records its length,
+  so changing your Focus length later doesn't rewrite the hours you've already
+  put in. Ending a session early with the cup still counts one pomodoro, and
+  records the time you actually worked. Ones logged before this update are
+  counted at your current Focus length. The CSV export gains a `minutes`
+  column.
+
 ### Fixed
 
 - **The panel follows its tabs again in a copy built with Swift 6.4.** Built
