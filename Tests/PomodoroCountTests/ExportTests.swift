@@ -7,7 +7,7 @@ import Foundation
 
     @Test func emptyHistoryExportsJustTheHeader() {
         let (m, _) = makeModel()
-        #expect(m.csvExport() == "timestamp,source,category\n")
+        #expect(m.csvExport() == "timestamp,source,category,minutes\n")
     }
 
     @Test func oneRowPerPomodoro() {
@@ -16,8 +16,9 @@ import Foundation
         m.logExternal()
         let lines = m.csvExport().split(separator: "\n")
         #expect(lines.count == 3)          // header + 2
-        #expect(lines[0] == "timestamp,source,category")
-        #expect(lines.dropFirst().allSatisfy { $0.hasSuffix(",manual,General") })
+        #expect(lines[0] == "timestamp,source,category,minutes")
+        // 50 is the default Focus length, which a manual log stores.
+        #expect(lines.dropFirst().allSatisfy { $0.hasSuffix(",manual,General,50") })
     }
 
     @Test func rowsAreOldestFirstRegardlessOfStorageOrder() {
@@ -99,6 +100,21 @@ import Foundation
         let (m, _) = makeModel()
         m.records = [Record(at: Date(), source: "manual", category: "Work, admin")]
         #expect(m.csvExport().contains("\"Work, admin\""))
+    }
+
+    @Test func aStoredLengthIsExported() {
+        let (m, _) = makeModel()
+        m.records = [Record(at: Date(), source: "timer", category: "Work", minutes: 30)]
+        #expect(m.csvExport().split(separator: "\n")[1].hasSuffix(",timer,Work,30"))
+    }
+
+    /// The export is lossless: a length nobody recorded is an empty cell, not
+    /// a guess dressed as a measurement.
+    @Test func aRecordWithNoLengthLeavesTheCellEmpty() {
+        let (m, _) = makeModel()
+        m.records = [Record(at: Date(), source: "manual", category: "Work")]
+        let row = m.csvExport().split(separator: "\n", omittingEmptySubsequences: false)[1]
+        #expect(row.hasSuffix(",manual,Work,"))
     }
 }
 
