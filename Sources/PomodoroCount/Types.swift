@@ -24,6 +24,35 @@ struct Record: Codable, Identifiable {
     var minutes: Int?
 }
 
+extension Record {
+    /// A pomodoro is never longer than a day.
+    static let maxMinutes = 1440
+
+    /// The one rule for a stored length. Nil, not a clamp: nil already means
+    /// "length unknown, count it at the Focus setting", which is the honest
+    /// reading of a number that cannot be a session length.
+    static func believableMinutes(_ stored: Int?) -> Int? {
+        stored.flatMap { (1...maxMinutes).contains($0) ? $0 : nil }
+    }
+
+    /// Same keys, same required/optional status as the synthesized decoder;
+    /// only `minutes` is filtered. This field is summed over a lifetime
+    /// (`ProjectStats.compute`, hours readouts), so one absurd stored value
+    /// in a hand-edited `data.json` would trap on overflow or silently
+    /// subtract hours. `ProjectInfo.clampedEstimate` is the sibling rule for
+    /// estimates. In an extension so the memberwise initializer survives, and
+    /// encoding stays synthesized: what the app writes is already in range,
+    /// and a nil length still writes no key.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id       = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        at       = try c.decode(Date.self, forKey: .at)
+        source   = try c.decode(String.self, forKey: .source)
+        category = try c.decodeIfPresent(String.self, forKey: .category)
+        minutes  = Record.believableMinutes(try c.decodeIfPresent(Int.self, forKey: .minutes))
+    }
+}
+
 /// A global hotkey combination. Modifiers are stored as Carbon masks (as
 /// `RegisterEventHotKey` wants); `label` is the human-readable key captured
 /// when it was recorded (e.g. "P", "Space", "⏎").

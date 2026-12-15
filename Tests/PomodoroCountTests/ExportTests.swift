@@ -136,6 +136,11 @@ import Foundation
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         #expect(json?["schemaVersion"] as? Int == 2)
         #expect((json?["records"] as? [Any])?.count == 2)
+        // A length nobody recorded must never be invented on save: the
+        // version-1 record had none, and the version-2 file still has none.
+        let saved = json?["records"] as? [[String: Any]]
+        #expect(saved?.first?["minutes"] == nil)
+        #expect(saved?.first?.keys.contains("minutes") == false)
         let files = try FileManager.default.contentsOfDirectory(
             atPath: url.deletingLastPathComponent().path)
         #expect(!files.contains { $0.contains("backup") })

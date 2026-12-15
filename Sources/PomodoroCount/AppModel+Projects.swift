@@ -153,6 +153,9 @@ extension AppModel {
             let remaining = todayProgress.filter { $0.id != category.id.uuidString }
             let next = settings.autoAdvanceTarget ? CategoryAdvance.topUnmet(in: remaining) : nil
             updated.aim(at: next ?? .fallback)
+            // The wall clock, not `now`: `todayProgress`, which just chose this
+            // target, reads wall-clock "today", and `pickTarget` and
+            // `restartFromTopOfRanking` stamp the same way. Don't "fix" to `now`.
             updated.targetAimedOn = Date()
         }
         settings = updated

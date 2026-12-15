@@ -190,7 +190,8 @@ that one fact:
   into every record), and a project's estimate goes through the one rule
   `ProjectInfo.clampedEstimate` — below 1 is none, above 9999 is 9999, since
   hours are multiplied by 60 and `Int.max` traps — in both `ProjectInfo` and
-  `FinishedProject`. A newer-schema file and an unreadable file are both
+  `FinishedProject`, and a record's stored `minutes` outside 1...1440 loads as
+  nil (`Record.believableMinutes`; the total is summed, so one huge value traps). A newer-schema file and an unreadable file are both
   backed up before the next save can overwrite them; history must never be
   silently lost. "Unreadable" covers two failures: bytes that won't decode
   (copied aside), and a file that is there but whose *read* failed (moved

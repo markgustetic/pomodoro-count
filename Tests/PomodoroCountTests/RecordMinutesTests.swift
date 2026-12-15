@@ -114,4 +114,57 @@ import Foundation
         m.restNow()
         #expect(m.records.isEmpty)
     }
+
+    // MARK: A stored length that cannot be one
+
+    /// The store's own decoder configuration (Store.swift), so these read a
+    /// record exactly as a launch does.
+    private func decode(minutes: String?) throws -> Record {
+        let field = minutes.map { ",\"minutes\":\($0)" } ?? ""
+        let json = """
+        {"id":"E0E4B0A0-0000-0000-0000-000000000000",\
+        "at":"2026-07-01T10:00:00Z","source":"manual","category":"Alpha"\(field)}
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(Record.self, from: Data(json.utf8))
+    }
+
+    @Test(arguments: ["0", "-5", "1441", "9223372036854775000"])
+    func aLengthThatCannotBeASessionLoadsAsUnknown(stored: String) throws {
+        #expect(try decode(minutes: stored).minutes == nil)
+    }
+
+    @Test(arguments: [1, 50, 1440])
+    func aBelievableLengthSurvivesTheLoad(stored: Int) throws {
+        #expect(try decode(minutes: String(stored)).minutes == stored)
+    }
+
+    @Test func aMissingOrNullLengthLoadsAsUnknown() throws {
+        #expect(try decode(minutes: nil).minutes == nil)
+        #expect(try decode(minutes: "null").minutes == nil)
+    }
+
+    @Test func believableMinutesHoldsTheBoundaries() {
+        #expect(Record.believableMinutes(nil) == nil)
+        #expect(Record.believableMinutes(0) == nil)
+        #expect(Record.believableMinutes(1) == 1)
+        #expect(Record.believableMinutes(Record.maxMinutes) == Record.maxMinutes)
+        #expect(Record.believableMinutes(Record.maxMinutes + 1) == nil)
+        #expect(Record.believableMinutes(Int.min) == nil)
+        #expect(Record.believableMinutes(Int.max) == nil)
+    }
+
+    /// The crash this guards: two records at Int.max-ish minutes on one day
+    /// summed past Int.max and trapped whenever a project's stats drew.
+    @Test func hugeStoredLengthsPriceAtTheFallbackInsteadOfTrapping() throws {
+        let records = [try decode(minutes: "9223372036854775000"),
+                       try decode(minutes: "9223372036854775000")]
+        let s = ProjectStats.compute(
+            records: records,
+            requests: [.init(name: "Alpha", estimateHours: nil, endingAt: Date())],
+            fallbackMinutes: 25)["alpha"]
+        #expect(s?.pomodoros == 2)
+        #expect(s?.minutes == 50)
+    }
 }
