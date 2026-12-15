@@ -130,6 +130,23 @@ import Foundation
         return try decoder.decode(Record.self, from: Data(json.utf8))
     }
 
+    /// The hand-written decoder exists to filter `minutes` and nothing else.
+    /// The synthesized one it replaced required `id`, `at` and `source`.
+    @Test(arguments: ["id", "at", "source"])
+    func aRecordStillNeedsEveryKeyItAlwaysNeeded(missing: String) {
+        let fields = [
+            "id": "\"id\":\"E0E4B0A0-0000-0000-0000-000000000000\"",
+            "at": "\"at\":\"2026-07-01T10:00:00Z\"",
+            "source": "\"source\":\"manual\"",
+        ]
+        let json = "{" + fields.filter { $0.key != missing }.values.joined(separator: ",") + "}"
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(Record.self, from: Data(json.utf8))
+        }
+    }
+
     @Test(arguments: ["0", "-5", "1441", "9223372036854775000"])
     func aLengthThatCannotBeASessionLoadsAsUnknown(stored: String) throws {
         #expect(try decode(minutes: stored).minutes == nil)

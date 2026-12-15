@@ -45,7 +45,10 @@ extension Record {
     /// and a nil length still writes no key.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        id       = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        // Required, default value or not: the synthesized decoder skips a
+        // key only for an Optional, so a record without an id has always
+        // failed the file (measured), and this must not quietly differ.
+        id       = try c.decode(UUID.self, forKey: .id)
         at       = try c.decode(Date.self, forKey: .at)
         source   = try c.decode(String.self, forKey: .source)
         category = try c.decodeIfPresent(String.self, forKey: .category)
