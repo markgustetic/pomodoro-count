@@ -25,6 +25,14 @@ enum PreviewOverrides {
     /// preview only ever shows the Week chart, and the Year heatmap has no
     /// headless coverage at all.
     nonisolated(unsafe) static var historyRange: String?
+    /// The History grouping to open on when rendering, matched against
+    /// `HistoryTab.Grouping`'s labels without regard to case. Without it a
+    /// preview only ever shows "By day" — nothing can click the switch in a
+    /// headless render.
+    nonisolated(unsafe) static var historyGrouping: String?
+    /// The name of the project whose card is expanded when rendering, for
+    /// the same reason: a card's detail is otherwise unreachable headlessly.
+    nonisolated(unsafe) static var openProject: String?
 }
 
 private func applyCursor(_ inside: Bool) {
