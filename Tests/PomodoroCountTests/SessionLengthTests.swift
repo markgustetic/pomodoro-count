@@ -35,4 +35,14 @@ import Foundation
     @Test func aPlannedLengthBelowOneIsTreatedAsOne() {
         #expect(SessionLength.worked(plannedMinutes: 0, remaining: 0) == 1)
     }
+
+    /// 49.67 minutes rounds up into the plan, not past it.
+    @Test func aSessionNearlyOverRoundsUpToItsLengthAndNoFurther() {
+        #expect(SessionLength.worked(plannedMinutes: 50, remaining: 20) == 50)
+    }
+
+    /// Not just zero: a negative plan is also treated as one.
+    @Test func aNegativePlannedLengthIsTreatedAsOne() {
+        #expect(SessionLength.worked(plannedMinutes: -5, remaining: 0) == 1)
+    }
 }
