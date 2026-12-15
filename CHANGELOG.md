@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-15
+
 ### Added
 
 - **Projects.** Turn a category into a project and it keeps score for as long
@@ -37,11 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Removing the category you're aimed at no longer strands the target.** It
   used to fall to **General**, the catch-all bucket, and stay there until
   midnight, so the next sessions were logged under it unless you picked
-  another row by hand.
-  The target now moves to the top category with a goal left. Remove a
-  category while a session aimed at it is running and that one pomodoro still
-  goes to General, then the target moves on.
-
+  another row by hand. The target now moves to the top category with a goal
+  left. Remove a category while a session aimed at it is running and that one
+  pomodoro still goes to General, then the target moves on.
 - **The panel follows its tabs again in a copy built with Swift 6.4.** Built
   from source with the current toolchain, the app told macOS it had been built
   for macOS 14, and on macOS 27 the system then left the panel at whatever
@@ -350,7 +350,8 @@ First public release.
 - Releases are unsigned. macOS Gatekeeper asks for a one-time confirmation on
   first launch — see [Installing](README.md#install) for the two-second step.
 
-[Unreleased]: https://github.com/markgustetic/pomodoro-count/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/markgustetic/pomodoro-count/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/markgustetic/pomodoro-count/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/markgustetic/pomodoro-count/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/markgustetic/pomodoro-count/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/markgustetic/pomodoro-count/compare/v1.3.0...v1.4.0
