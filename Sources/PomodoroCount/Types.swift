@@ -158,7 +158,11 @@ struct Settings: Codable {
     // newer keys) still loads and keeps its records instead of failing to decode.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        workMinutes           = try c.decodeIfPresent(Int.self, forKey: .workMinutes) ?? 50
+        // Floored at 1 because this number is now stamped into history as each
+        // pomodoro's length: a hand-edited or damaged 0 (or negative) would
+        // write zero-length records the hours arithmetic could never recover.
+        // The Stepper keeps 1...180 already; only a file can get past it.
+        workMinutes           = max(1, try c.decodeIfPresent(Int.self, forKey: .workMinutes) ?? 50)
         breakMinutes          = try c.decodeIfPresent(Int.self, forKey: .breakMinutes) ?? 10
         longBreakMinutes      = try c.decodeIfPresent(Int.self, forKey: .longBreakMinutes) ?? 15
         autoStartBreak        = try c.decodeIfPresent(Bool.self, forKey: .autoStartBreak) ?? true

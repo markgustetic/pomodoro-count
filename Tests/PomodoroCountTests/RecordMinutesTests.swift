@@ -72,4 +72,46 @@ import Foundation
         #expect(m.records.count == 1)
         #expect(m.records.first?.minutes == nil)
     }
+
+    /// The Stepper holds Focus to 1...180, but a hand-edited or damaged file
+    /// can hold anything, and the number is now written into every record.
+    @Test func aZeroLengthFocusSettingLoadsAsOneMinute() throws {
+        let url = try storeURL(containing: """
+        {"records":[],"settings":{"workMinutes":0}}
+        """)
+        let m = AppModel(storeURL: url)
+        #expect(m.settings.workMinutes == 1)
+        m.logExternal()
+        #expect(m.records.last?.minutes == 1)
+    }
+
+    /// A session found overdue after a sleep is dated by when it ended, but
+    /// its length is still the one it started with.
+    @Test func anOverdueTimerSessionStoresItsFullLength() {
+        let (m, _) = makeModel()
+        m.settings.workMinutes = 50
+        m.startWork()
+        m.forceCompleteForTesting(endedAt: Date().addingTimeInterval(-3600))
+        #expect(m.records.last?.minutes == 50)
+    }
+
+    /// The cup must read the length the session started with, not the
+    /// setting, which may have been edited since.
+    @Test func theCupAfterAMidSessionFocusChangeUsesTheStartingLength() {
+        let (m, _) = makeModel()
+        m.settings.workMinutes = 50
+        m.startWork()
+        m.settings.workMinutes = 25
+        m.setRemainingForTesting(40 * 60)
+        m.restNow()
+        #expect(m.records.last?.minutes == 10)
+    }
+
+    /// With no focus session there is nothing worked to record; the cup just
+    /// starts a break.
+    @Test func theCupOutsideAFocusSessionAppendsNoRecord() {
+        let (m, _) = makeModel()
+        m.restNow()
+        #expect(m.records.isEmpty)
+    }
 }
