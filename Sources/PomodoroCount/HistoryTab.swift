@@ -43,6 +43,25 @@ struct HistoryTab: View {
             guard let label else { return nil }
             return allCases.first { $0.rawValue.caseInsensitiveCompare(label) == .orderedSame }
         }
+
+        /// The segments the switch lists. Empty with categories off: there is
+        /// no switch then. Projects is offered only when there is a project,
+        /// live or finished, to show, so History is unchanged for anyone who
+        /// has never made one.
+        static func offered(categoriesEnabled: Bool, hasProjects: Bool) -> [Grouping] {
+            guard categoriesEnabled else { return [] }
+            return allCases.filter { $0 != .projects || hasProjects }
+        }
+
+        /// What a selection becomes when the switch stops offering it. Only
+        /// Projects ever needs to move: the last project can go while it is
+        /// selected, and a selection with no segment leaves nothing lit, so
+        /// it drops to By day. By category is hidden only with the whole
+        /// switch, when the list shows days anyway, so it is kept for when
+        /// categories come back.
+        static func fallback(for selection: Grouping, offered: [Grouping]) -> Grouping {
+            selection == .projects && !offered.contains(.projects) ? .day : selection
+        }
     }
 
     var body: some View {
@@ -56,7 +75,9 @@ struct HistoryTab: View {
         let showsCategoryBreakdown = grouping == .category && model.settings.categoriesEnabled
         // Offered only when there is a project to show, so History is
         // unchanged for anyone who has never made one.
-        let offersProjects = model.settings.categoriesEnabled && model.hasProjects
+        let offered = Grouping.offered(categoriesEnabled: model.settings.categoriesEnabled,
+                                       hasProjects: model.hasProjects)
+        let offersProjects = offered.contains(.projects)
         let showsProjects = grouping == .projects && offersProjects
         let series = model.dailySeries(days: range.days)
         // Equivalent to history(days: range.days) — same window, same
@@ -104,11 +125,9 @@ struct HistoryTab: View {
                     .accessibilityHint("Saves your whole history as a spreadsheet file")
             }
 
-            if model.settings.categoriesEnabled {
+            if !offered.isEmpty {
                 SegmentedControl(
-                    items: Grouping.allCases
-                        .filter { $0 != .projects || offersProjects }
-                        .map { (value: $0, label: $0.rawValue) },
+                    items: offered.map { (value: $0, label: $0.rawValue) },
                     selection: $grouping,
                     accessibilityLabel: "Group history by")
             }
@@ -151,8 +170,11 @@ struct HistoryTab: View {
             // `initial`, because a grouping can also *start* unoffered:
             // `--history-grouping Projects` against a store with no project
             // rendered a switch with no segment lit.
-            .onChange(of: offersProjects, initial: true) { _, offered in
-                if !offered && grouping == .projects { grouping = .day }
+            .onChange(of: offersProjects, initial: true) {
+                grouping = Grouping.fallback(
+                    for: grouping,
+                    offered: Grouping.offered(categoriesEnabled: model.settings.categoriesEnabled,
+                                              hasProjects: model.hasProjects))
             }
         }
     }

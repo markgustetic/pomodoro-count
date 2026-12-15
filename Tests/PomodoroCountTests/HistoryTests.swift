@@ -142,6 +142,32 @@ import Foundation
         #expect(HistoryTab.Grouping.named("By day") == .day)
     }
 
+    /// Projects is a segment only with categories on and a project to show.
+    /// With categories off there is no switch at all.
+    @Test func projectsIsOfferedOnlyWhenThereIsOneToShow() {
+        typealias G = HistoryTab.Grouping
+        #expect(G.offered(categoriesEnabled: true, hasProjects: true) == [.day, .category, .projects])
+        #expect(G.offered(categoriesEnabled: true, hasProjects: false) == [.day, .category])
+        #expect(G.offered(categoriesEnabled: false, hasProjects: true).isEmpty)
+        #expect(G.offered(categoriesEnabled: false, hasProjects: false).isEmpty)
+    }
+
+    /// Only Projects falls back, to By day. By category is hidden only with
+    /// the whole switch, and its list already shows days then, so the choice
+    /// is kept for when categories come back.
+    @Test func onlyAnUnofferedProjectsSelectionFallsBack() {
+        typealias G = HistoryTab.Grouping
+        let all = G.offered(categoriesEnabled: true, hasProjects: true)
+        let noProjects = G.offered(categoriesEnabled: true, hasProjects: false)
+        let none = G.offered(categoriesEnabled: false, hasProjects: true)
+        #expect(G.fallback(for: .projects, offered: all) == .projects)
+        #expect(G.fallback(for: .projects, offered: noProjects) == .day)
+        #expect(G.fallback(for: .projects, offered: none) == .day)
+        #expect(G.fallback(for: .category, offered: none) == .category)
+        #expect(G.fallback(for: .category, offered: noProjects) == .category)
+        #expect(G.fallback(for: .day, offered: none) == .day)
+    }
+
     @Test func anUnknownOrMissingLabelIsNothing() {
         #expect(HistoryTab.Grouping.named("weekly") == nil)
         #expect(HistoryTab.Grouping.named(nil) == nil)

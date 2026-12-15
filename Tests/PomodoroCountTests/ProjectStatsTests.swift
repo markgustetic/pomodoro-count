@@ -216,6 +216,19 @@ import Foundation
         #expect(s.outlook == .stalled)
     }
 
+    /// A quarter of a minute a week rounds to a pace of 0 but is still work:
+    /// the card must be able to tell that from none at all.
+    @Test func workTooSmallToRoundIsStillRecentWork() {
+        let tiny = stats([rec(at(10, 1), minutes: 1), rec(at(12, 15), minutes: 1)], estimate: 10)
+        #expect(tiny.paceMinutesPerWeek == 0)
+        #expect(tiny.hasRecentWork)
+        #expect(tiny.outlook != .stalled)
+
+        let idle = stats([rec(at(10, 1))], estimate: 10)
+        #expect(!idle.hasRecentWork)
+        #expect(!stats([]).hasRecentWork)
+    }
+
     @Test func anEstimateWithNothingLoggedIsStalled() {
         #expect(stats([], estimate: 10).outlook == .stalled)
     }
@@ -330,6 +343,32 @@ import Foundation
                                                                       day: 13, hour: 18))
         #expect(sevenDaysOn.minutesToday == 60)
         #expect(sevenDaysOn.minutesThisWeek == 60)
+    }
+
+    /// The rolling windows count back from today in whole days. On the day a
+    /// skipped midnight starts at 01:00, counting back six days from there
+    /// landed on 01:00 too, past the 00:00 key of the window's first day —
+    /// so a Monday record fell out of "last 7 days", out of the pace, and
+    /// the outlook read stalled with work done six days ago.
+    @Test func theWindowKeepsItsFirstDayOnASkippedMidnight() {
+        let c = santiago
+        let monday = c.date(from: DateComponents(year: 2026, month: 8, day: 31, hour: 12))!
+        func measured(on day: Int) -> ProjectStats {
+            ProjectStats.compute(
+                records: [Record(at: monday, source: "manual", category: "Thesis", minutes: 60)],
+                requests: [.init(name: "Thesis", estimateHours: 10,
+                                 endingAt: c.date(from: DateComponents(year: 2026, month: 9,
+                                                                       day: day, hour: 18))!)],
+                fallbackMinutes: 50, calendar: c)["thesis"]!
+        }
+        let saturday = measured(on: 5)
+        #expect(saturday.minutesThisWeek == 60)
+
+        let sunday = measured(on: 6)
+        #expect(sunday.minutesThisWeek == 60)
+        #expect(sunday.paceMinutesPerWeek == 60)
+        #expect(sunday.hasRecentWork)
+        #expect(sunday.outlook != .stalled)
     }
 
     /// With Sunday-first weeks a Sunday opens its week rather than closing

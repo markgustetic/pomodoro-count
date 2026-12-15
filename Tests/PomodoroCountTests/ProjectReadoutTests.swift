@@ -113,6 +113,33 @@ import Foundation
         #expect(ProjectReadout.pace(ProjectStats()) == nil)
     }
 
+    /// A pace that rounds to nothing beside a projected date read "0 min a
+    /// week" — a date projected from zero. There is work; it is just small.
+    @Test func aPaceTooSmallToRoundSaysSo() {
+        var s = busy
+        s.paceMinutesPerWeek = 0
+        s.hasRecentWork = true
+        #expect(ProjectReadout.pace(s) == "under 1 min a week")
+        s.hasRecentWork = false
+        #expect(ProjectReadout.pace(s) == "0 min a week")
+    }
+
+    /// No grouping separator, in any locale: "of 9999 h", as `progress`
+    /// prints it, never "of 9,999 h" or "of 9.999 h".
+    @Test func theEstimateIsPrintedWithoutGrouping() {
+        #expect(ProjectReadout.estimate(hours: 80) == "of 80 h")
+        #expect(ProjectReadout.estimate(hours: 9999) == "of 9999 h")
+        #expect(ProjectReadout.progress(busy, estimateHours: 9999).hasSuffix(" of 9999 h"))
+    }
+
+    /// Collapsed, a project nobody has started says so, instead of two lines
+    /// of zeros.
+    @Test func theSummaryOfAnUnstartedProjectIsOneLine() {
+        #expect(ProjectReadout.summaryLines(ProjectStats()) == ["Not started"])
+        #expect(ProjectReadout.summaryLines(busy)
+                == ["38 pomodoros · 14 days", "1.7 h today · 6.5 h last 7 days"])
+    }
+
     @Test func outlookSaysWhatTheEstimateImplies() {
         var s = busy
         s.outlook = .noEstimate

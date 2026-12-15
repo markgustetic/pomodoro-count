@@ -53,6 +53,12 @@ struct ProjectStats: Equatable {
     var weeksTruncated = false
     /// Minutes per week over the recent window; nil before any record.
     var paceMinutesPerWeek: Int?
+    /// True when the pace window holds any minutes at all. The pace above is
+    /// rounded for showing, so under about two minutes a week it reads 0
+    /// while the outlook — decided on the true figure — still projects a
+    /// date. This is what lets the card say "under 1 min a week" there
+    /// instead of a date projected from "0 min a week".
+    var hasRecentWork = false
     var outlook: Outlook = .noEstimate
 
     /// Half a year of weekly bars. Past that, 26 capsules in a ~250pt card
@@ -184,6 +190,7 @@ struct ProjectStats: Equatable {
         // and named a finish years too early.
         let pace = Double(recent) * 7 / Double(window)
         s.paceMinutesPerWeek = Int(pace.rounded())
+        s.hasRecentWork = recent > 0
 
         if let estimateHours {
             let target = estimateHours * 60
@@ -213,7 +220,13 @@ struct ProjectStats: Equatable {
     /// Minutes across the `count` days ending on `day`, inclusive.
     private static func minutes(in days: [Date: Int], last count: Int, endingOn day: Date,
                                 calendar: Calendar) -> Int {
-        let start = calendar.date(byAdding: .day, value: -(count - 1), to: day) ?? day
+        // Snapped to the start of its day. `day` is a start of day, but on a
+        // day whose midnight DST skipped that start is 01:00, and counting
+        // back from 01:00 lands on 01:00 — after the 00:00 key of the
+        // window's first day, which then fell out of "last 7 days", the pace
+        // and the outlook (America/Santiago, Sun 6 Sep 2026, measured).
+        let start = calendar.date(byAdding: .day, value: -(count - 1), to: day)
+            .map(calendar.startOfDay(for:)) ?? day
         return days.reduce(0) { $0 + ($1.key >= start && $1.key <= day ? $1.value : 0) }
     }
 

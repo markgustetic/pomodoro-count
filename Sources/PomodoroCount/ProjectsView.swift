@@ -73,9 +73,14 @@ struct ProjectCard: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 6)
-                // `palette.text`, with no glow: the progress bar below is
-                // this card's one accent light source. A neon total beside a
-                // neon bar is the two-light-sources bloom Theming warns of.
+                // `palette.text`, with no glow. The card has two accent
+                // gradients — the progress bar below and, once open, the
+                // trend bars — and neither glows (no shadow on either), and
+                // the count lines and a hairline stand between them. A neon
+                // total beside the neon bar would be the two-light-sources
+                // bloom Theming warns of. The trend bars are all at full
+                // strength at rest; only while one week is hovered do the
+                // others drop to 40%.
                 Text(HoursFormat.text(minutes: stats.minutes))
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
@@ -87,18 +92,21 @@ struct ProjectCard: View {
             if let estimateHours {
                 HStack(spacing: 6) {
                     ProjectProgressBar(fraction: stats.fraction(ofEstimateHours: estimateHours))
-                    Text("of \(estimateHours) h")
+                    // Through `ProjectReadout`, not a literal: a
+                    // `LocalizedStringKey` grouped 9999 as "9,999".
+                    Text(ProjectReadout.estimate(hours: estimateHours))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(palette.textDim)
                 }
             }
 
-            Text(ProjectReadout.counts(stats))
-                .font(.caption)
-                .foregroundStyle(palette.textDim)
-            Text(ProjectReadout.recent(stats))
-                .font(.caption)
-                .foregroundStyle(palette.textDim)
+            // Counts and recent work, or "Not started" alone for a project
+            // with nothing logged — see `ProjectReadout.summaryLines`.
+            ForEach(ProjectReadout.summaryLines(stats), id: \.self) { line in
+                Text(line)
+                    .font(.caption)
+                    .foregroundStyle(palette.textDim)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -267,6 +275,9 @@ struct TrendTooltipHost<Content: View>: View {
     let weeks: [WeekStat]
     @ViewBuilder let content: (ProjectTrend) -> Content
 
+    /// The cards' horizontal padding, which the hover card stays inside.
+    static var horizontalInset: CGFloat { 10 }
+
     @Environment(\.palette) private var palette
     // Here rather than on `ProjectList`: a pointer move then re-evaluates one
     // card, whose stats are handed in, instead of the list that computes them.
@@ -305,8 +316,17 @@ struct TrendTooltipHost<Content: View>: View {
     private var tooltip: some View {
         if let index = effectiveHover, weeks.indices.contains(index), let cursor = point {
             GeometryReader { geo in
-                let at = TooltipPlacement.origin(cursor: cursor, tooltip: tooltipSize,
-                                                 in: geo.size)
+                // Clamped inside the card's 10pt horizontal padding, not its
+                // outer frame: at the first and last week a card clamped to
+                // the frame sat flush over the card's border. Done by
+                // shifting into the inset space and back, so
+                // `TooltipPlacement` and its other callers are untouched.
+                let inset = Self.horizontalInset
+                let inner = TooltipPlacement.origin(
+                    cursor: CGPoint(x: cursor.x - inset, y: cursor.y),
+                    tooltip: tooltipSize,
+                    in: CGSize(width: max(0, geo.size.width - 2 * inset), height: geo.size.height))
+                let at = CGPoint(x: inner.x + inset, y: inner.y)
                 HoverTooltip(text: ProjectReadout.weekTooltip(weeks[index]))
                     // Radius 6 to match `HoverTooltip`'s own corners.
                     .background { RoundedRectangle(cornerRadius: 6).fill(ground) }

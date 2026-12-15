@@ -18,6 +18,16 @@ enum ProjectReadout {
         return "\(total) of \(estimateHours) h"
     }
 
+    /// "of 80 h", beside the progress bar. Plain interpolation into a
+    /// `String`, on purpose: as a `LocalizedStringKey` the number picked up
+    /// the locale's grouping and printed "of 9,999 h" ("9.999 h" in German)
+    /// beside a `progress` line reading "9999". Hours are written one way in
+    /// every locale — the same fixed-decimal policy `HoursFormat.number`
+    /// spells out.
+    static func estimate(hours: Int) -> String {
+        "of \(hours) h"
+    }
+
     /// "38 pomodoros · 14 days".
     static func counts(_ stats: ProjectStats) -> String {
         "\(stats.pomodoros) \(stats.pomodoros == 1 ? "pomodoro" : "pomodoros")"
@@ -31,6 +41,14 @@ enum ProjectReadout {
     static func recent(_ stats: ProjectStats) -> String {
         "\(HoursFormat.text(minutes: stats.minutesToday)) today"
             + " · \(HoursFormat.text(minutes: stats.minutesThisWeek)) last 7 days"
+    }
+
+    /// The lines under a collapsed card's name: counts and recent work, or
+    /// "Not started" alone for a project with no records — two lines of
+    /// "0 min" and "0 pomodoros · 0 days" said the same thing more noisily.
+    static func summaryLines(_ stats: ProjectStats) -> [String] {
+        guard stats.pomodoros > 0 else { return [span(stats, finishedOn: nil)] }
+        return [counts(stats), recent(stats)]
     }
 
     /// "Started Nov 3" for a live project, "Nov 3 – Dec 12" for a finished
@@ -56,8 +74,15 @@ enum ProjectReadout {
     }
 
     /// "5.2 h a week"; nil before any record.
+    ///
+    /// "under 1 min a week" when there is recent work but too little to
+    /// round to a minute: the outlook is decided on the true pace, so it can
+    /// name a date there, and "0 min a week" beside a date read as a
+    /// projection from nothing.
     static func pace(_ stats: ProjectStats) -> String? {
-        stats.paceMinutesPerWeek.map { "\(HoursFormat.text(minutes: $0)) a week" }
+        guard let pace = stats.paceMinutesPerWeek else { return nil }
+        if pace == 0 && stats.hasRecentWork { return "under 1 min a week" }
+        return "\(HoursFormat.text(minutes: pace)) a week"
     }
 
     /// The projection line; nil when there is nothing worth saying — no
