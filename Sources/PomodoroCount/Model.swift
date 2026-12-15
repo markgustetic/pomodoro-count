@@ -94,6 +94,15 @@ final class AppModel: ObservableObject {
         complete()
     }
 
+    /// Winds the countdown to `remaining` seconds left, as if that much of
+    /// the session had already run. For tests of what an early end records:
+    /// `endDate` is private to this file and a test cannot sit out thirty
+    /// minutes, so this is the one way to reach a part-run session.
+    func setRemainingForTesting(_ remaining: TimeInterval) {
+        clock.remaining = remaining
+        if isRunning { endDate = Date().addingTimeInterval(remaining) }
+    }
+
     private var endDate: Date?
     private var timer: Timer?
     var nudgeTimer: Timer?
@@ -334,9 +343,19 @@ final class AppModel: ObservableObject {
 
     func startWork() {
         phase = .work
+        // Captured here and read back when the session ends, rather than
+        // re-reading the setting then: editing Focus mid-session changes the
+        // next session — `remaining` already behaves that way — and the
+        // record has to agree with the countdown that actually ran.
+        sessionMinutes = settings.workMinutes
         clock.remaining = TimeInterval(settings.workMinutes * 60)
         beginCountdown()
     }
+
+    /// The length the current focus session was started with. In memory only,
+    /// like the countdown it describes: `phase` is not persisted, so a
+    /// relaunch has no session for this to belong to.
+    private(set) var sessionMinutes: Int?
 
     /// Completed focus sessions since the last long break. In memory only: a
     /// relaunch restarts the cycle, which is the least surprising thing a
@@ -519,7 +538,10 @@ final class AppModel: ObservableObject {
         endDate = nil
 
         if finished == .work {
-            logFinishedFocusSession(at: endedAt)
+            // The planned length, not time-on-clock: this path is the
+            // countdown reaching zero, so the whole session ran.
+            logFinishedFocusSession(at: endedAt,
+                                    minutes: sessionMinutes ?? settings.workMinutes)
             play(.sessionDone)
             notify("Pomodoro complete",
                    Self.completionBody(count: todayCount,
@@ -555,7 +577,10 @@ final class AppModel: ObservableObject {
     /// `endedAt` is the record's date — when the session ended, which the two
     /// callers know differently: the countdown from the clock that ran out
     /// (`sessionEnd`), the cup from the press.
-    private func logFinishedFocusSession(at endedAt: Date) {
+    ///
+    /// `minutes` is the record's length, which the two callers also know
+    /// differently: the countdown ran its whole plan, the cup ran part of it.
+    private func logFinishedFocusSession(at endedAt: Date, minutes: Int) {
         focusSessionsThisCycle += 1
         // The record and the target it may have just moved are one change
         // as far as the store is concerned, so they cost one write rather
@@ -563,7 +588,7 @@ final class AppModel: ObservableObject {
         // it actually ran against, and only the next one moves.
         suspendSaves()
         records.append(Record(at: endedAt, source: "timer",
-                              category: resolve(sessionTarget)))
+                              category: resolve(sessionTarget), minutes: minutes))
         // After the append, before the realign: a session that ran across
         // midnight kept its task through the day change (the sweep skips
         // a running session so this record could credit it), and on an
@@ -586,11 +611,21 @@ final class AppModel: ObservableObject {
     func restNow() {
         switch phase {
         case .work:
+            // Read before the countdown is torn down. A running session's
+            // truth is its end date — `clock.remaining` is up to half a
+            // second stale between ticks — and a paused one has no end date,
+            // only the remainder `pause()` left on the clock.
+            let left = endDate.map { max(0, $0.timeIntervalSinceNow) } ?? clock.remaining
+            let worked = SessionLength.worked(
+                plannedMinutes: sessionMinutes ?? settings.workMinutes, remaining: left)
             stopTimer()
             isRunning = false
             endDate = nil
-            // Ended early, so no clock ran out: the session ended at the press.
-            logFinishedFocusSession(at: Date())
+            // Ended early, so no clock ran out: the session ended at the
+            // press, and it weighs the time that actually ran. It still
+            // counts one pomodoro — the count and the hours answer different
+            // questions.
+            logFinishedFocusSession(at: Date(), minutes: worked)
             // `.countUp`, not `.sessionDone`, and no banner: the user is in
             // the panel watching the count change, so the quiet log sound is
             // the honest one.
@@ -615,7 +650,12 @@ final class AppModel: ObservableObject {
         // session target either way: what matters is whether the category the
         // timer will credit is finished.
         suspendSaves()
-        records.append(Record(at: Date(), source: "manual", category: resolve(target)))
+        // The hardware's real length is unknowable from here. The Focus
+        // setting is the user's own statement of what a pomodoro is, so that
+        // is what an external one weighs — as of now, which is the point of
+        // storing it: a later change to the setting leaves this record alone.
+        records.append(Record(at: Date(), source: "manual", category: resolve(target),
+                              minutes: settings.workMinutes))
         realignTarget()
         resumeSaves()
         play(.countUp)

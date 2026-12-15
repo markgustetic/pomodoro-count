@@ -13,6 +13,15 @@ struct Record: Codable, Identifiable {
     /// Swift's synthesized decoder treats it as decodeIfPresent and every
     /// existing data.json still loads.
     var category: String?
+    /// How long this pomodoro was, in minutes. nil for a record written
+    /// before lengths were kept: its length is not known, and anything that
+    /// shows hours prices it at the current Focus setting instead.
+    ///
+    /// Deliberately never back-filled. Stamping old records at upgrade would
+    /// freeze the same guess while making it indistinguishable from a
+    /// measurement. Optional so the synthesized decoder treats it as
+    /// decodeIfPresent and every existing data.json still loads.
+    var minutes: Int?
 }
 
 /// A global hotkey combination. Modifiers are stored as Carbon masks (as
