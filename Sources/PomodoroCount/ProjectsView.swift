@@ -20,7 +20,9 @@ struct ProjectList: View {
 
     var body: some View {
         let projects = model.settings.categories.filter(\.isProject)
-        // One pass for every card, not one pass per card.
+        // Newest first: the one just finished is the one being looked for.
+        let finished = model.settings.finishedProjects.sorted { $0.finishedOn > $1.finishedOn }
+        // One pass for every card, live and finished, not one pass per card.
         let stats = model.projectStats()
         VStack(spacing: 10) {
             ForEach(projects) { category in
@@ -29,7 +31,34 @@ struct ProjectList: View {
                             estimateHours: category.project?.estimateHours,
                             stats: stats[key] ?? ProjectStats(),
                             isOpen: open == key,
-                            toggle: { open = open == key ? nil : key })
+                            toggle: { open = open == key ? nil : key },
+                            // `open` is left as it is, on purpose: the key is
+                            // the name, so the finished row it becomes opens
+                            // already expanded, right where the eye is.
+                            onFinish: { _ = model.finishProject(id: category.id) },
+                            canFinish: model.canFinishProject(id: category.id))
+            }
+
+            if !finished.isEmpty {
+                Text("Finished")
+                    .font(.caption)
+                    .foregroundStyle(palette.textDim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, projects.isEmpty ? 0 : 4)
+                    .accessibilityAddTraits(.isHeader)
+
+                ForEach(finished) { entry in
+                    let key = Category.normalized(entry.name)
+                    // Closures and values, not the model: the row's Remove
+                    // opens a popover, and popover content never reads
+                    // `@EnvironmentObject`.
+                    FinishedProjectRow(entry: entry,
+                                       stats: stats[key] ?? ProjectStats(),
+                                       isOpen: open == key,
+                                       toggle: { open = open == key ? nil : key },
+                                       onReopen: { _ = model.reopenProject(id: entry.id) },
+                                       onRemove: { model.removeFinishedProject(id: entry.id) })
+                }
             }
         }
     }
@@ -48,6 +77,11 @@ struct ProjectCard: View {
     let stats: ProjectStats
     let isOpen: Bool
     let toggle: () -> Void
+    /// nil hides the control.
+    var onFinish: (() -> Void)? = nil
+    /// False while a session aimed at this project is in flight — see
+    /// `AppModel.canFinishProject`.
+    var canFinish = true
 
     @Environment(\.palette) private var palette
 
@@ -59,7 +93,7 @@ struct ProjectCard: View {
                     .accessibilityHint(isOpen ? "Hides the details" : "Shows the details")
                 if isOpen { detail(trend) }
             }
-            .padding(10)
+            .padding(TrendTooltipHost<EmptyView>.horizontalInset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardBackground(cornerRadius: 11)
         }
@@ -146,6 +180,148 @@ struct ProjectCard: View {
         if let outlook = ProjectReadout.outlook(stats) {
             Text(outlook)
                 .font(.caption)
+        }
+
+        if let onFinish {
+            HStack {
+                Spacer()
+                // No confirmation: Reopen, one row down, undoes it. The
+                // style branches on `ControlState`, so disabled looks dead.
+                Button("Finish project", action: onFinish)
+                    .buttonStyle(HoverTextButtonStyle())
+                    .font(.caption)
+                    .disabled(!canFinish)
+                    .help(canFinish
+                          ? "Take it off the Focus tab and keep its card here"
+                          : "Finish the running session first")
+                    .accessibilityLabel("Finish \(name)")
+            }
+        }
+    }
+}
+
+// MARK: - A finished project's row
+
+/// A finished project: its name over one line of total and dates, and when
+/// expanded what it took and the two ways out.
+///
+/// No pace and no projection. There is nothing left to project.
+struct FinishedProjectRow: View {
+    let entry: FinishedProject
+    let stats: ProjectStats
+    let isOpen: Bool
+    let toggle: () -> Void
+    let onReopen: () -> Void
+    let onRemove: () -> Void
+
+    @Environment(\.palette) private var palette
+    @State private var confirmingRemoval = false
+
+    var body: some View {
+        TrendTooltipHost(weeks: stats.weeks) { trend in
+            VStack(alignment: .leading, spacing: 8) {
+                Button(action: toggle) { summary }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(isOpen ? "Hides the details" : "Shows the details")
+                if isOpen { detail(trend) }
+            }
+            // The live card's horizontal inset, which the trend's hover card
+            // is clamped inside; less air vertically, because a closed row
+            // is two short lines and sits under a heading of its own.
+            .padding(.horizontal, TrendTooltipHost<EmptyView>.horizontalInset)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardBackground(cornerRadius: 11)
+        }
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "flag.checkered")
+                    .font(.caption)
+                    .foregroundStyle(palette.textDim)
+                    .accessibilityHidden(true)
+                Text(entry.name)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 6)
+                Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                    .font(.caption2)
+                    .foregroundStyle(palette.textDim)
+            }
+            // Its own line rather than beside the name: with a year on both
+            // dates it is most of the card's width, and sharing a line would
+            // truncate one of them.
+            Text(ProjectReadout.finishedLine(stats, finishedOn: entry.finishedOn))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(palette.textDim)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        // Inside the label, not on the Button — see `ProjectCard.summary`.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.name)
+        .accessibilityValue(ProjectReadout.finishedAccessibilityValue(
+            stats, estimateHours: entry.estimateHours))
+    }
+
+    @ViewBuilder
+    private func detail(_ trend: ProjectTrend) -> some View {
+        Rectangle()
+            .fill(palette.hairline)
+            .frame(height: 1)
+            .accessibilityHidden(true)
+
+        Text(ProjectReadout.counts(stats))
+            .font(.caption)
+            .foregroundStyle(palette.textDim)
+
+        if let comparison = ProjectReadout.estimateComparison(stats,
+                                                              estimateHours: entry.estimateHours) {
+            Text(comparison)
+                .font(.caption)
+                .foregroundStyle(palette.textDim)
+        }
+
+        if !stats.weeks.isEmpty {
+            trend
+            Text(stats.weeksTruncated
+                 ? "Hours per week · last \(ProjectStats.maxWeeks) weeks"
+                 : "Hours per week")
+                .font(.caption2)
+                .foregroundStyle(palette.textDim)
+        }
+
+        HStack(spacing: 14) {
+            Spacer()
+            Button("Reopen", action: onReopen)
+                .buttonStyle(HoverTextButtonStyle())
+                .font(.caption)
+                .help("Put it back on the Focus tab, at the bottom of the list")
+                .accessibilityLabel("Reopen \(entry.name)")
+
+            Button("Remove") { confirmingRemoval = true }
+                // Quiet until hovered, then warns — the editor's remove
+                // control uses the same emphasis.
+                .buttonStyle(HoverTextButtonStyle(emphasis: .destructive))
+                .font(.caption)
+                .help("Remove this card — its pomodoros stay in your history")
+                .accessibilityLabel("Remove \(entry.name)")
+                // A popover, not an alert: an alert takes key status from
+                // the panel, which dismisses when it loses it. Its own
+                // window, so the theme is applied again and the action goes
+                // in as a closure.
+                .popover(isPresented: $confirmingRemoval, arrowEdge: .bottom) {
+                    RemoveCategoryConfirmation(
+                        name: entry.name,
+                        isPresented: $confirmingRemoval,
+                        message: "Only this card is removed. Its pomodoros stay in your history, and the name can be used again.",
+                        remove: onRemove)
+                    .themed(palette)
+                }
         }
     }
 }

@@ -16,6 +16,11 @@ struct ProjectOptionsPopover: View {
     @Binding var isPresented: Bool
     /// nil turns the row back into a category.
     let apply: (ProjectInfo?) -> Void
+    /// Present for a row that is already a project. nil hides the control.
+    let onFinish: (() -> Void)?
+    /// False while a session aimed at this project is in flight — see
+    /// `AppModel.canFinishProject`.
+    let canFinish: Bool
 
     /// Whether the row came in with an estimate, so the unticked caption
     /// can say that Done forgets it.
@@ -26,10 +31,13 @@ struct ProjectOptionsPopover: View {
     @Environment(\.palette) private var palette
 
     init(name: String, project: ProjectInfo?, isPresented: Binding<Bool>,
+         canFinish: Bool = true, onFinish: (() -> Void)? = nil,
          apply: @escaping (ProjectInfo?) -> Void) {
         self.name = name
         self._isPresented = isPresented
         self.apply = apply
+        self.onFinish = onFinish
+        self.canFinish = canFinish
         self.hadEstimate = project?.estimateHours != nil
         _tracking = State(initialValue: project != nil)
         _estimateText = State(initialValue: project?.estimateHours.map(String.init) ?? "")
@@ -69,6 +77,24 @@ struct ProjectOptionsPopover: View {
                 .font(.caption2)
                 .foregroundStyle(palette.textDim)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if let onFinish {
+                // On its own line: beside Cancel and Done it would not fit
+                // the popover's 230pt, and it is a different kind of act —
+                // they close a draft, this ends the project. It acts at
+                // once rather than through Done: finishing is not part of
+                // the draft, and Reopen in History undoes it.
+                Button("Finish project") {
+                    isPresented = false
+                    onFinish()
+                }
+                .buttonStyle(HoverTextButtonStyle())
+                .font(.caption)
+                .disabled(!canFinish)
+                .help(canFinish
+                      ? "Take it off the Focus tab and keep its card in History"
+                      : "Finish the running session first")
+            }
 
             HStack(spacing: 8) {
                 Spacer()

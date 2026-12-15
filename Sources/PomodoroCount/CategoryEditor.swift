@@ -86,7 +86,12 @@ struct AddCategoryForm: View {
             // The name alone, not `canAdd`: that now covers the estimate too,
             // so it can no longer stand in for "the name is taken".
             if !trimmed.isEmpty && !model.isCategoryNameAvailable(name) {
-                Text("That name is already taken.")
+                // A finished project's name is reserved, and "taken" would
+                // send the user hunting through a list it isn't in.
+                Text(model.isFinishedProjectName(name)
+                     ? "That's a finished project — reopen it from History."
+                     : "That name is already taken.")
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(.caption2)
                     .foregroundStyle(palette.error)
             }
@@ -177,6 +182,12 @@ struct AddCategoryForm: View {
 struct RemoveCategoryConfirmation: View {
     let name: String
     @Binding var isPresented: Bool
+    /// What survives the removal. Defaults to the category wording; a
+    /// finished project's card passes its own, because there the pomodoros
+    /// were never going anywhere and only the card is at stake. Between
+    /// `isPresented` and `remove`, so the trailing-closure call sites keep
+    /// compiling unchanged.
+    var message = "Its pomodoros stay in your history. Adding the name back later reunites it with them."
     let remove: () -> Void
 
     @Environment(\.palette) private var palette
@@ -187,7 +198,7 @@ struct RemoveCategoryConfirmation: View {
                 .font(.callout.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("Its pomodoros stay in your history. Adding the name back later reunites it with them.")
+            Text(message)
                 .font(.caption2)
                 .foregroundStyle(palette.textDim)
                 .fixedSize(horizontal: false, vertical: true)
@@ -355,6 +366,10 @@ struct CategorySettingsRow: View {
                             name: category.name,
                             project: category.project,
                             isPresented: $showingOptions,
+                            canFinish: model.canFinishProject(id: category.id),
+                            onFinish: category.isProject
+                                ? { _ = model.finishProject(id: category.id) }
+                                : nil,
                             apply: { _ = model.setProject(id: category.id, $0) })
                         .themed(palette)
                     }

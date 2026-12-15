@@ -123,6 +123,19 @@ enum ProjectReadout {
             + " · \(span(stats, finishedOn: finishedOn, relativeTo: now, calendar: calendar))"
     }
 
+    /// A finished row's estimate line: "5.8 h of 5 h estimated"; nil with
+    /// no estimate. The finished row has no bar to set it against, so the
+    /// word says which number was the guess.
+    static func estimateComparison(_ stats: ProjectStats, estimateHours: Int?) -> String? {
+        estimateHours.map { "\(progress(stats, estimateHours: $0)) estimated" }
+    }
+
+    /// What VoiceOver reads for a finished row: the card's sentence, said to
+    /// be over — the row looks like a live card's summary otherwise.
+    static func finishedAccessibilityValue(_ stats: ProjectStats, estimateHours: Int?) -> String {
+        "Finished. " + accessibilityValue(stats, estimateHours: estimateHours)
+    }
+
     /// What VoiceOver reads for a card, as one sentence.
     /// "31.5 hours of 80 hours, …" — the estimate spoken with its unit, so
     /// the sentence does not end on a bare number and one reads "of 1 hour".

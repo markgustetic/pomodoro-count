@@ -180,6 +180,21 @@ import Foundation
                 == "31.5 h · Nov 3 – Dec 12")
     }
 
+    /// A finished row compares what it took with what was estimated, and
+    /// says nothing without an estimate.
+    @Test func aFinishedRowComparesItsTotalWithTheEstimate() {
+        #expect(ProjectReadout.estimateComparison(busy, estimateHours: 80)
+                == "31.5 h of 80 h estimated")
+        #expect(ProjectReadout.estimateComparison(busy, estimateHours: 9999)
+                == "31.5 h of 9999 h estimated")
+        #expect(ProjectReadout.estimateComparison(busy, estimateHours: nil) == nil)
+    }
+
+    @Test func voiceOverHearsAFinishedRowAsFinished() {
+        #expect(ProjectReadout.finishedAccessibilityValue(busy, estimateHours: 80)
+                == "Finished. 31.5 hours of 80 hours, 38 pomodoros, 14 days worked")
+    }
+
     @Test func voiceOverHearsTheCardAsOneSentence() {
         #expect(ProjectReadout.accessibilityValue(busy, estimateHours: 80)
                 == "31.5 hours of 80 hours, 38 pomodoros, 14 days worked")
