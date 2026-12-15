@@ -12,7 +12,10 @@ struct HistoryTab: View {
     // unreachable headlessly, since nothing can drive the picker in a render.
     @State private var range: ChartRange =
         PreviewOverrides.historyRange.flatMap(ChartRange.init(rawValue:)) ?? .week
-    @State private var grouping: Grouping = .day
+    // "By day" unless a preview asked for another — the same reason `range`
+    // reads `historyRange`: nothing can drive the switch in a render.
+    @State private var grouping: Grouping =
+        Grouping.named(PreviewOverrides.historyGrouping) ?? .day
     @State private var hoveredIndex: Int?
     @State private var hoverPoint: CGPoint?
     // Starts .zero and keeps the previous card's size across hovers, so a
@@ -31,7 +34,16 @@ struct HistoryTab: View {
         }
     }
 
-    enum Grouping: String, CaseIterable { case day = "By day", category = "By category" }
+    enum Grouping: String, CaseIterable {
+        case day = "By day", category = "By category", projects = "Projects"
+
+        /// The grouping with this label, compared without regard to case —
+        /// it arrives from `--history-grouping`, typed by hand.
+        static func named(_ label: String?) -> Grouping? {
+            guard let label else { return nil }
+            return allCases.first { $0.rawValue.caseInsensitiveCompare(label) == .orderedSame }
+        }
+    }
 
     var body: some View {
         // Only the visible grouping's full pass runs — series and
@@ -42,6 +54,10 @@ struct HistoryTab: View {
         // (history(days:)); it's derived from series below instead, so a
         // hover doesn't cost two full passes over the records on every move.
         let showsCategoryBreakdown = grouping == .category && model.settings.categoriesEnabled
+        // Offered only when there is a project to show, so History is
+        // unchanged for anyone who has never made one.
+        let offersProjects = model.settings.categoriesEnabled && model.hasProjects
+        let showsProjects = grouping == .projects && offersProjects
         let series = model.dailySeries(days: range.days)
         // Equivalent to history(days: range.days) — same window, same
         // startOfDay bucketing — just newest-first instead of oldest-first
@@ -90,12 +106,19 @@ struct HistoryTab: View {
 
             if model.settings.categoriesEnabled {
                 SegmentedControl(
-                    items: Grouping.allCases.map { (value: $0, label: $0.rawValue) },
+                    items: Grouping.allCases
+                        .filter { $0 != .projects || offersProjects }
+                        .map { (value: $0, label: $0.rawValue) },
                     selection: $grouping,
                     accessibilityLabel: "Group history by")
             }
 
-            if isEmpty {
+            if showsProjects {
+                // Its own view, so this body's hover state — which
+                // re-evaluates on every pointer move over the graph above —
+                // does not recompute every project's stats.
+                ProjectList()
+            } else if isEmpty {
                 Text("No pomodoros logged yet.")
                     .font(.caption)
                     .foregroundStyle(palette.textDim)
@@ -122,6 +145,15 @@ struct HistoryTab: View {
             }
             }
             .onChange(of: range) { hoveredIndex = nil; hoverPoint = nil }
+            // The last project can be removed or converted back while this
+            // grouping is selected. The switch then stops listing it, and a
+            // selection with no segment would leave nothing highlighted.
+            // `initial`, because a grouping can also *start* unoffered:
+            // `--history-grouping Projects` against a store with no project
+            // rendered a switch with no segment lit.
+            .onChange(of: offersProjects, initial: true) { _, offered in
+                if !offered && grouping == .projects { grouping = .day }
+            }
         }
     }
 

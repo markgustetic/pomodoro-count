@@ -166,7 +166,7 @@ struct ProjectProgressBar: View {
     }
 }
 
-/// Hours per week, one capsule per week, oldest first.
+/// Hours per week, one bar per week, oldest first.
 ///
 /// The strip tracks the pointer and reports it; it does not draw the hover
 /// card. `TrendTooltipHost` does, for the reason `Sparkline.hoverReporter`
@@ -191,7 +191,12 @@ struct ProjectTrend: View {
         let peak = max(1, weeks.map(\.minutes).max() ?? 1)
         HStack(alignment: .bottom, spacing: 2) {
             ForEach(Array(weeks.enumerated()), id: \.offset) { index, week in
-                Capsule(style: .continuous)
+                // A small fixed radius, not a `Capsule`: the sparkline's
+                // capsules are narrow, but a young project has few weeks and
+                // each column here is wider than the strip is tall. As
+                // capsules, a full week rendered as a circle and a half week
+                // as a wide pill, and no height read as a height.
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
                     .fill(LinearGradient(colors: [palette.accent, palette.accent2],
                                          startPoint: .top, endPoint: .bottom))
                     // Only the hovered week stays lit, as on the History

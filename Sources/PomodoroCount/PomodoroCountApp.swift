@@ -86,8 +86,9 @@ enum Entry {
         // --preview <path> renders the popover UI to a PNG and exits (no window).
         // Add --hover to render buttons in their hover state, --armed-break
         // to render the Focus tab with a completed session's break waiting,
-        // --history-range to pick which History graph shows, or --hover-graph
-        // to hover a day on it.
+        // --history-range to pick which History graph shows, --hover-graph
+        // to hover a day on it, --history-grouping to pick what the list
+        // under it shows, or --open-project to expand one project's card.
         //
         // --store composes with it, and reaches this path by hand rather than
         // through the `AppModel.overrideStoreURL` line below, which the render's
@@ -106,6 +107,12 @@ enum Entry {
             }
             if let r = args.firstIndex(of: "--history-range"), r + 1 < args.count {
                 PreviewOverrides.historyRange = args[r + 1].capitalized
+            }
+            if let g = args.firstIndex(of: "--history-grouping"), g + 1 < args.count {
+                PreviewOverrides.historyGrouping = args[g + 1]
+            }
+            if let p = args.firstIndex(of: "--open-project"), p + 1 < args.count {
+                PreviewOverrides.openProject = args[p + 1]
             }
             var storePath: String?
             if let s = args.firstIndex(of: "--store"), s + 1 < args.count {

@@ -130,3 +130,20 @@ import Foundation
         #expect(history.map(\.count) == derived.map(\.count))
     }
 }
+
+/// `--history-grouping` is typed by hand, so it is matched loosely.
+@MainActor
+@Suite struct HistoryGroupingTests {
+
+    @Test func aGroupingIsFoundByItsLabelWhateverTheCase() {
+        #expect(HistoryTab.Grouping.named("Projects") == .projects)
+        #expect(HistoryTab.Grouping.named("projects") == .projects)
+        #expect(HistoryTab.Grouping.named("by category") == .category)
+        #expect(HistoryTab.Grouping.named("By day") == .day)
+    }
+
+    @Test func anUnknownOrMissingLabelIsNothing() {
+        #expect(HistoryTab.Grouping.named("weekly") == nil)
+        #expect(HistoryTab.Grouping.named(nil) == nil)
+    }
+}
