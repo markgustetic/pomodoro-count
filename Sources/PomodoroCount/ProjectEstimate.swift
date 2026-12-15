@@ -34,3 +34,22 @@ enum ProjectEstimate: Equatable {
         return nil
     }
 }
+
+/// Whether `ProjectOptionsPopover` holds an edit that Done has not saved.
+///
+/// The popover's "Finish project" acts at once, on the *stored* values, so a
+/// new estimate typed and then Finish pressed was silently dropped. Finish
+/// waits while this is true instead of applying the draft first: that would
+/// be a second write, mixing an edit and an ending into one press.
+///
+/// Compared parsed, not as text — " 80 " is the estimate the popover opened
+/// with — and an unparseable field is an edit in progress, so dirty. While
+/// untracked the field is hidden and Done ignores it, so its text is no edit.
+enum ProjectDraft {
+    static func isDirty(openedWith: ProjectInfo?, tracking: Bool, estimateText: String) -> Bool {
+        guard tracking == (openedWith != nil) else { return true }
+        guard tracking, let openedWith else { return false }
+        let draft = ProjectEstimate.parse(estimateText)
+        return draft == .invalid || draft.value != openedWith.estimateHours
+    }
+}

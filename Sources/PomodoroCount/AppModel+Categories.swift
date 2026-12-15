@@ -14,6 +14,12 @@ extension AppModel {
             // non-canonical spelling (different case, stray whitespace) can
             // never enter a record.
             let wanted = Category.normalized(name)
+            // The `?? name` passes a name no live row holds straight through,
+            // so every caller must ask `categoryExists` first — the URL
+            // handler and the `sessionTarget` getter do, and a row's `+`
+            // exists only while its row does.
+            // A name that belongs to a finished project would otherwise land
+            // records on it and grow a card that is meant to be closed.
             return settings.categories.first { Category.normalized($0.name) == wanted }?.name ?? name
         }
     }

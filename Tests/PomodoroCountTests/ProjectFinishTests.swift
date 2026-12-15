@@ -81,14 +81,170 @@ import Foundation
     }
 
     /// The same rule `removeCategory` keeps: a pin left standing on a name
-    /// that no longer resolves would silently pin the bucket.
+    /// that no longer resolves would silently pin the bucket. The target
+    /// itself moves on to the top of what remains — Work, with its goal left.
     @Test func finishingThePinnedTargetClearsThePin() {
         let (m, _) = makeProjectModel()
         m.settings.sessionTargetName = "Thesis"
         m.settings.targetPinned = true
         #expect(m.finishProject(id: id("Thesis", in: m)))
         #expect(!m.settings.targetPinned)
+        #expect(m.sessionTarget == .named("Work"))
+    }
+
+    // MARK: Where the target goes when its project is finished
+
+    /// P (the target, a project), Q (a goal left), R (a goal left), the
+    /// target aimed today, so nothing but the finish can move it.
+    private func makeTargetModel(autoAdvance: Bool = true) -> (AppModel, URL) {
+        let (m, url) = makeModel()
+        var s = m.settings
+        s.categoriesEnabled = true
+        s.autoAdvanceTarget = autoAdvance
+        s.categories = [
+            Category(name: "P", dailyGoal: 2, project: ProjectInfo(estimateHours: 10)),
+            Category(name: "Q", dailyGoal: 2),
+            Category(name: "R", dailyGoal: 2),
+        ]
+        s.sessionTargetName = "P"
+        s.targetAimedOn = Date()
+        m.settings = s
+        return (m, url)
+    }
+
+    /// Finishing the project being worked on is the normal case. Left on the
+    /// finished name, the target read as the bucket, Start logged there, and
+    /// the advance never moved it — it only leaves a target whose goal is met.
+    @Test func finishingTheTargetAimsAtTheTopOfWhatRemains() {
+        let (m, _) = makeTargetModel()
+        #expect(m.finishProject(id: id("P", in: m)))
+        #expect(m.sessionTarget == .named("Q"))
+        #expect(m.settings.sessionTargetName == "Q")
+        #expect(Calendar.current.isDateInToday(m.settings.targetAimedOn ?? .distantPast))
+
+        m.startWork()
+        m.forceCompleteForTesting()
+        #expect(m.records.last?.category == "Q")
+    }
+
+    /// With every remaining goal met there is nothing to aim at, so the
+    /// bucket — and the stale name goes, so a reopen cannot revive it.
+    @Test func finishingTheTargetWithEveryGoalMetAimsAtTheBucket() {
+        let (m, _) = makeTargetModel()
+        m.records = (0..<2).flatMap { _ in
+            ["Q", "R"].map { Record(at: Date(), source: "manual", category: $0, minutes: 50) }
+        }
+        #expect(m.finishProject(id: id("P", in: m)))
         #expect(m.sessionTarget == .fallback)
+        #expect(m.settings.sessionTargetName == nil)
+    }
+
+    /// Auto-advance off: no ranking to follow, so the bucket, named as such.
+    @Test func finishingTheTargetWithAutoAdvanceOffAimsAtTheBucket() {
+        let (m, _) = makeTargetModel(autoAdvance: false)
+        #expect(m.finishProject(id: id("P", in: m)))
+        #expect(m.sessionTarget == .fallback)
+        #expect(m.settings.sessionTargetName == nil)
+        #expect(!m.settings.targetPinned)
+    }
+
+    @Test func finishingAProjectThatIsNotTheTargetLeavesTheTargetAlone() {
+        let (m, _) = makeTargetModel()
+        m.settings.sessionTargetName = "R"
+        let stamp = m.settings.targetAimedOn
+        #expect(m.finishProject(id: id("P", in: m)))
+        #expect(m.settings.sessionTargetName == "R")
+        #expect(m.sessionTarget == .named("R"))
+        #expect(m.settings.targetAimedOn == stamp)
+    }
+
+    /// The stale name used to make a reopened project the target again, out
+    /// from under whatever was aimed at in the meantime.
+    @Test func reopeningAFinishedTargetDoesNotMakeItTheTargetAgain() {
+        for autoAdvance in [true, false] {
+            let (m, _) = makeTargetModel(autoAdvance: autoAdvance)
+            #expect(m.finishProject(id: id("P", in: m)))
+            #expect(m.reopenProject(id: m.settings.finishedProjects[0].id))
+            #expect(m.sessionTarget != .named("P"))
+            #expect(m.settings.sessionTargetName.map(Category.normalized) != "p")
+        }
+    }
+
+    /// One assignment to `settings`: everything the finish changes is there
+    /// together after the one call — the row gone, the card filed, the pin
+    /// cleared, the target moved and stamped.
+    @Test func finishingTheTargetChangesEverythingInOneStep() {
+        let (m, _) = makeTargetModel()
+        m.settings.targetPinned = true
+        m.settings.targetAimedOn = .daysAgo(1)
+        #expect(m.finishProject(id: id("P", in: m)))
+        let s = m.settings
+        #expect(s.categories.map(\.name) == ["Q", "R"])
+        #expect(s.finishedProjects.map(\.name) == ["P"])
+        #expect(!s.targetPinned)
+        #expect(s.sessionTargetName == "Q")
+        #expect(Calendar.current.isDateInToday(s.targetAimedOn ?? .distantPast))
+    }
+
+    // MARK: Finishing around a session
+
+    /// Only a *focus* session aimed at the row is in flight. A break, armed
+    /// or running, owes the project nothing.
+    @Test func aBreakDoesNotBlockFinishing() {
+        let (m, _) = makeTargetModel()
+        m.settings.autoStartBreak = false
+        m.startWork()
+        m.forceCompleteForTesting()
+        #expect(m.phase == .breakReady)
+        #expect(m.canFinishProject(id: id("P", in: m)))
+        m.startBreak()
+        #expect(m.phase == .breakTime)
+        #expect(m.canFinishProject(id: id("P", in: m)))
+    }
+
+    /// A running session re-aimed by hand belongs to its new target, so the
+    /// old one can be finished and the record follows the re-aim.
+    @Test func aRunningSessionReaimedElsewhereLetsTheOldTargetFinish() {
+        let (m, _) = makeTargetModel()
+        m.startWork()
+        #expect(!m.canFinishProject(id: id("P", in: m)))
+        m.selectTarget(.named("Q"))
+        #expect(m.canFinishProject(id: id("P", in: m)))
+        #expect(m.finishProject(id: id("P", in: m)))
+        m.forceCompleteForTesting()
+        #expect(m.records.last?.category == "Q")
+    }
+
+    /// Two rows with one name is the state every other path refuses to make,
+    /// so only a hand-edited file holds these.
+    @Test func reopeningIsRefusedWhenTheNameIsTaken() {
+        let (m, _) = makeProjectModel()
+        var s = m.settings
+        s.finishedProjects = [
+            FinishedProject(name: "work", estimateHours: nil, dailyGoal: 1, finishedOn: .daysAgo(3)),
+            FinishedProject(name: " GENERAL ", estimateHours: nil, dailyGoal: 1, finishedOn: .daysAgo(3)),
+        ]
+        m.settings = s
+        let before = m.settings
+        #expect(!m.reopenProject(id: before.finishedProjects[0].id))
+        #expect(!m.reopenProject(id: before.finishedProjects[1].id))
+        #expect(m.settings.categories.map(\.name) == before.categories.map(\.name))
+        #expect(m.settings.finishedProjects == before.finishedProjects)
+    }
+
+    /// Only a hand-edited file can hold a live project and a finished one
+    /// under one name. The live card is the one on screen being worked on,
+    /// so its numbers must be its own: measured to now, against its estimate.
+    @Test func aLiveProjectWinsANameItSharesWithAFinishedOne() {
+        let (m, _) = makeProjectModel()
+        m.records.append(Record(at: Date(), source: "manual", category: "Thesis", minutes: 50))
+        var s = m.settings
+        s.finishedProjects = [FinishedProject(name: "thesis", estimateHours: 1, dailyGoal: 1,
+                                              finishedOn: .daysAgo(30))]
+        m.settings = s
+        let stats = m.projectStats()["thesis"]
+        #expect(stats?.minutesToday == 50)
+        #expect(stats?.outlook != .reached(overMinutes: 90))
     }
 
     // MARK: The name stays reserved

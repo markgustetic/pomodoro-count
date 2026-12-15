@@ -25,6 +25,8 @@ struct ProjectOptionsPopover: View {
     /// Whether the row came in with an estimate, so the unticked caption
     /// can say that Done forgets it.
     private let hadEstimate: Bool
+    /// What the popover opened with, so Finish can tell an unsaved draft.
+    private let openedWith: ProjectInfo?
 
     @State private var tracking: Bool
     @State private var estimateText: String
@@ -39,12 +41,16 @@ struct ProjectOptionsPopover: View {
         self.onFinish = onFinish
         self.canFinish = canFinish
         self.hadEstimate = project?.estimateHours != nil
+        self.openedWith = project
         _tracking = State(initialValue: project != nil)
         _estimateText = State(initialValue: project?.estimateHours.map(String.init) ?? "")
     }
 
     private var estimate: ProjectEstimate { ProjectEstimate.parse(estimateText) }
     private var canSave: Bool { !tracking || estimate != .invalid }
+    private var hasUnsavedDraft: Bool {
+        ProjectDraft.isDirty(openedWith: openedWith, tracking: tracking, estimateText: estimateText)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -83,17 +89,24 @@ struct ProjectOptionsPopover: View {
                 // the popover's 230pt, and it is a different kind of act —
                 // they close a draft, this ends the project. It acts at
                 // once rather than through Done: finishing is not part of
-                // the draft, and Reopen in History undoes it.
+                // the draft, and Reopen in History undoes it. For the same
+                // reason it waits while the draft holds an unsaved edit —
+                // it would finish with the stored values and drop the edit
+                // without a word (`ProjectDraft`). The running session's
+                // reason is the one shown when both hold: saving the draft
+                // would not unblock Finish, ending the session would.
                 Button("Finish project") {
                     isPresented = false
                     onFinish()
                 }
                 .buttonStyle(HoverTextButtonStyle())
                 .font(.caption)
-                .disabled(!canFinish)
-                .help(canFinish
-                      ? "Take it off the Focus tab and keep its card in History"
-                      : "Finish the running session first")
+                .disabled(!canFinish || hasUnsavedDraft)
+                .help(!canFinish
+                      ? "Finish the running session first"
+                      : hasUnsavedDraft
+                        ? "Save or cancel the change first"
+                        : "Take it off the Focus tab and keep its card in History")
             }
 
             HStack(spacing: 8) {

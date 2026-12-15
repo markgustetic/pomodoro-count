@@ -29,3 +29,47 @@ import Testing
         #expect(ProjectEstimate.invalid.value == nil)
     }
 }
+
+/// Whether the options popover holds an edit Done has not saved. Finish acts
+/// on the stored values, so it waits while this is true rather than silently
+/// dropping what was typed.
+@Suite struct ProjectDraftTests {
+
+    private let eighty = ProjectInfo(estimateHours: 80)
+    private let bare = ProjectInfo(estimateHours: nil)
+
+    @Test func whatThePopoverOpenedWithIsClean() {
+        #expect(!ProjectDraft.isDirty(openedWith: eighty, tracking: true, estimateText: "80"))
+        #expect(!ProjectDraft.isDirty(openedWith: bare, tracking: true, estimateText: ""))
+        #expect(!ProjectDraft.isDirty(openedWith: nil, tracking: false, estimateText: ""))
+    }
+
+    /// Compared parsed, not as text: " 80 " is the same estimate.
+    @Test func whitespaceAroundTheSameEstimateIsClean() {
+        #expect(!ProjectDraft.isDirty(openedWith: eighty, tracking: true, estimateText: " 80 "))
+        #expect(!ProjectDraft.isDirty(openedWith: bare, tracking: true, estimateText: "   "))
+    }
+
+    @Test func aNewEstimateIsDirty() {
+        #expect(ProjectDraft.isDirty(openedWith: eighty, tracking: true, estimateText: "120"))
+        #expect(ProjectDraft.isDirty(openedWith: eighty, tracking: true, estimateText: ""))
+        #expect(ProjectDraft.isDirty(openedWith: bare, tracking: true, estimateText: "5"))
+    }
+
+    /// Half-typed nonsense is still an edit in progress.
+    @Test func anInvalidEstimateIsDirty() {
+        #expect(ProjectDraft.isDirty(openedWith: eighty, tracking: true, estimateText: "8o"))
+        #expect(ProjectDraft.isDirty(openedWith: bare, tracking: true, estimateText: "0"))
+    }
+
+    @Test func flippingTheToggleIsDirty() {
+        #expect(ProjectDraft.isDirty(openedWith: eighty, tracking: false, estimateText: "80"))
+        #expect(ProjectDraft.isDirty(openedWith: nil, tracking: true, estimateText: ""))
+    }
+
+    /// Unticked, the field is hidden and Done ignores it, so what it holds
+    /// is no edit.
+    @Test func theFieldDoesNotCountWhileUntracked() {
+        #expect(!ProjectDraft.isDirty(openedWith: nil, tracking: false, estimateText: "40"))
+    }
+}

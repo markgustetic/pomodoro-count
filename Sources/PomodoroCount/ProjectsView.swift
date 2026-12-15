@@ -265,7 +265,7 @@ struct FinishedProjectRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.name)
         .accessibilityValue(ProjectReadout.finishedAccessibilityValue(
-            stats, estimateHours: entry.estimateHours))
+            stats, estimateHours: entry.estimateHours, finishedOn: entry.finishedOn))
     }
 
     @ViewBuilder
@@ -318,7 +318,7 @@ struct FinishedProjectRow: View {
                     RemoveCategoryConfirmation(
                         name: entry.name,
                         isPresented: $confirmingRemoval,
-                        message: "Only this card is removed. Its pomodoros stay in your history, and the name can be used again.",
+                        message: "Only this card is removed. Its pomodoros stay in your history, and adding the name back later reunites it with them.",
                         remove: onRemove)
                     .themed(palette)
                 }

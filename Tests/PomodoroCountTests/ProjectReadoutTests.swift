@@ -18,14 +18,16 @@ import Foundation
 
     private var now: Date { at(12, 15) }
 
-    /// 38 pomodoros, 31.5 hours, 14 days, started 3 November.
+    /// 38 pomodoros, 31.5 hours, 14 days, started 3 November, last worked
+    /// 12 December — the day the finished-row tests finish it on, since a
+    /// finished span runs to the later of the finish and the last day.
     private var busy: ProjectStats {
         var s = ProjectStats()
         s.pomodoros = 38
         s.minutes = 1890
         s.daysWorked = 14
         s.firstDay = at(11, 3)
-        s.lastDay = at(12, 15)
+        s.lastDay = at(12, 12)
         s.minutesToday = 100
         s.minutesThisWeek = 390
         s.paceMinutesPerWeek = 312
@@ -103,6 +105,7 @@ import Foundation
     @Test func aDateInAnotherYearCarriesTheYear() {
         var old = busy
         old.firstDay = at(3, 3, year: 2025)
+        old.lastDay = at(4, 9, year: 2025)
         #expect(ProjectReadout.span(old, finishedOn: at(4, 9, year: 2025),
                                     relativeTo: now, calendar: cal)
                 == "Mar 3, 2025 – Apr 9, 2025")
@@ -193,6 +196,43 @@ import Foundation
     @Test func voiceOverHearsAFinishedRowAsFinished() {
         #expect(ProjectReadout.finishedAccessibilityValue(busy, estimateHours: 80)
                 == "Finished. 31.5 hours of 80 hours, 38 pomodoros, 14 days worked")
+    }
+
+    /// A record dated after the finish (clock skew, a hand edit) counts in
+    /// the total, so the span has to reach it, or the line reads backwards.
+    @Test func aFinishedSpanEndsAtTheLastWorkedDayWhenThatIsLater() {
+        var late = busy
+        late.firstDay = at(10, 10)
+        late.lastDay = at(12, 14)
+        #expect(ProjectReadout.span(late, finishedOn: at(12, 1), relativeTo: now, calendar: cal)
+                == "Oct 10 – Dec 14")
+        #expect(ProjectReadout.finishedLine(late, finishedOn: at(12, 1),
+                                            relativeTo: now, calendar: cal)
+                == "31.5 h · Oct 10 – Dec 14")
+        // Records all before the finish: the finish is still the end.
+        late.lastDay = at(11, 20)
+        #expect(ProjectReadout.span(late, finishedOn: at(12, 1), relativeTo: now, calendar: cal)
+                == "Oct 10 – Dec 1")
+    }
+
+    /// The sighted line carries the dates, so VoiceOver hears them too —
+    /// "to" rather than a dash, which a screen reader reads as a symbol.
+    @Test func voiceOverHearsAFinishedRowsDates() {
+        #expect(ProjectReadout.finishedAccessibilityValue(busy, estimateHours: 80,
+                                                          finishedOn: at(12, 12),
+                                                          relativeTo: now, calendar: cal)
+                == "Finished. 31.5 hours of 80 hours, 38 pomodoros, 14 days worked, Nov 3 to Dec 12")
+        var oneDay = busy
+        oneDay.firstDay = at(12, 12)
+        oneDay.lastDay = at(12, 12)
+        #expect(ProjectReadout.finishedAccessibilityValue(oneDay, estimateHours: nil,
+                                                          finishedOn: at(12, 12),
+                                                          relativeTo: now, calendar: cal)
+                == "Finished. 31.5 hours, 38 pomodoros, 14 days worked, Dec 12")
+        #expect(ProjectReadout.finishedAccessibilityValue(ProjectStats(), estimateHours: nil,
+                                                          finishedOn: at(12, 12),
+                                                          relativeTo: now, calendar: cal)
+                == "Finished. 0 minutes, 0 pomodoros, 0 days worked, not started")
     }
 
     @Test func voiceOverHearsTheCardAsOneSentence() {

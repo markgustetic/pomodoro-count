@@ -44,8 +44,14 @@ extension AppModel {
     /// Stats for every project, live and finished, keyed by normalized name,
     /// in one pass over the records. Thin over `ProjectStats.compute`, which
     /// is where the arithmetic and its tests live. A live project is measured
-    /// to `now`, a finished one to the day it finished. The keys cannot
-    /// collide: a finished project's name is reserved (`isFinishedProjectName`).
+    /// to `now`, a finished one to the day it finished.
+    ///
+    /// The keys cannot collide through the app — a finished project's name is
+    /// reserved (`isFinishedProjectName`) — but a hand-edited file can hold a
+    /// live project and a finished one under one name. `compute` keeps the
+    /// later request on a clash, so the live ones go last: the live card is
+    /// the one being worked on, and it must show its own numbers, measured to
+    /// now against its own estimate, not a closed account's.
     func projectStats(now: Date = Date()) -> [String: ProjectStats] {
         let live = settings.categories.filter(\.isProject).map {
             ProjectStats.Request(name: $0.name,
@@ -57,7 +63,7 @@ extension AppModel {
                                  estimateHours: $0.estimateHours,
                                  endingAt: $0.finishedOn)
         }
-        return ProjectStats.compute(records: records, requests: live + finished,
+        return ProjectStats.compute(records: records, requests: finished + live,
                                     fallbackMinutes: settings.workMinutes)
     }
 
@@ -108,12 +114,26 @@ extension AppModel {
     /// Takes a project off the Focus tab and files its card. Returns false
     /// and changes nothing when `canFinishProject` says no.
     ///
-    /// One assignment to `settings`, so one write. The row leaves exactly as
+    /// One assignment to `settings`, so one write. The row leaves as
     /// `removeCategory` removes one — its records keep their name, and a pin
     /// on it is cleared, because a pin left on a name that no longer resolves
-    /// would silently pin the bucket. `realignTarget()` is not called, as it
-    /// isn't on removal: the target name left behind reads as the bucket
-    /// until the next record or pick moves it.
+    /// would silently pin the bucket.
+    ///
+    /// Unlike removal, a finish that takes the session target with it moves
+    /// the target, in that same assignment. Finishing the project just worked
+    /// on is the normal case, and a target name left behind read as the
+    /// bucket: the Focus tab said "towards General", Start logged there, and
+    /// `realignTarget()` never moved it — it only leaves a target whose goal
+    /// is *met*, and the bucket's goal is usually 0 — until midnight or a
+    /// hand pick, and never with auto-advance off. The stale name also made a
+    /// later reopen silently the target again. So: with auto-advance on, aim
+    /// where the start-of-day reset would, at `CategoryAdvance.topUnmet` over
+    /// the rows that remain, else the bucket, stamped today as
+    /// `restartFromTopOfRanking` stamps; with it off, the bucket, by name.
+    /// No running-session check: `canFinishProject` already refused one aimed
+    /// here. `removeCategory` keeps the old behaviour on purpose — changing
+    /// an existing feature is its own decision — so the two differing is not
+    /// an inconsistency to tidy away by deleting this.
     @discardableResult
     func finishProject(id: UUID, now: Date = Date()) -> Bool {
         guard canFinishProject(id: id),
@@ -128,6 +148,12 @@ extension AppModel {
             finishedOn: now))
         if updated.sessionTargetName.map(Category.normalized) == Category.normalized(category.name) {
             updated.targetPinned = false
+            // Today's rows as they will be: the leaving row filtered out by
+            // id, so it cannot hand the target back to itself.
+            let remaining = todayProgress.filter { $0.id != category.id.uuidString }
+            let next = settings.autoAdvanceTarget ? CategoryAdvance.topUnmet(in: remaining) : nil
+            updated.aim(at: next ?? .fallback)
+            updated.targetAimedOn = Date()
         }
         settings = updated
         return true

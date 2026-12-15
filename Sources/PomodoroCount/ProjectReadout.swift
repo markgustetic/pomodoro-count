@@ -60,17 +60,30 @@ enum ProjectReadout {
     /// 2026 too.
     static func span(_ stats: ProjectStats, finishedOn: Date?,
                      relativeTo now: Date = Date(), calendar: Calendar = .current) -> String {
+        span(stats, finishedOn: finishedOn, separator: " – ", relativeTo: now, calendar: calendar)
+    }
+
+    /// `span` with the two ends joined by `separator` — a dash for the eye,
+    /// "to" for VoiceOver, which reads a dash as a symbol or not at all.
+    ///
+    /// A finished span ends at the later of the finish and the last worked
+    /// day. A record dated after the finish (a clock that was wrong, a hand
+    /// edit) still counts in the total beside it, and ending at the finish
+    /// alone read "Oct 10 – Jun 1" for a span the total had run past.
+    private static func span(_ stats: ProjectStats, finishedOn: Date?, separator: String,
+                             relativeTo now: Date, calendar: Calendar) -> String {
         guard let first = stats.firstDay else { return "Not started" }
         guard let finishedOn else {
             return "Started \(day(first, relativeTo: now, calendar: calendar))"
         }
-        if calendar.isDate(first, inSameDayAs: finishedOn) {
-            return day(finishedOn, relativeTo: now, calendar: calendar)
+        let end = max(finishedOn, stats.lastDay ?? finishedOn)
+        if calendar.isDate(first, inSameDayAs: end) {
+            return day(end, relativeTo: now, calendar: calendar)
         }
         let withYear = !isInYear(of: now, first, calendar)
-            || !isInYear(of: now, finishedOn, calendar)
+            || !isInYear(of: now, end, calendar)
         return "\(day(first, withYear: withYear, calendar: calendar))"
-            + " – \(day(finishedOn, withYear: withYear, calendar: calendar))"
+            + separator + day(end, withYear: withYear, calendar: calendar)
     }
 
     /// "5.2 h a week"; nil before any record.
@@ -134,6 +147,20 @@ enum ProjectReadout {
     /// be over — the row looks like a live card's summary otherwise.
     static func finishedAccessibilityValue(_ stats: ProjectStats, estimateHours: Int?) -> String {
         "Finished. " + accessibilityValue(stats, estimateHours: estimateHours)
+    }
+
+    /// The same, ending on the dates the row's line shows — "…, 14 days
+    /// worked, Nov 3 to Dec 12" — so VoiceOver hears what the eye reads.
+    /// Lower-cased "not started" for a project with no records, because here
+    /// it ends a sentence rather than standing alone.
+    static func finishedAccessibilityValue(_ stats: ProjectStats, estimateHours: Int?,
+                                           finishedOn: Date, relativeTo now: Date = Date(),
+                                           calendar: Calendar = .current) -> String {
+        let dates = stats.firstDay == nil
+            ? "not started"
+            : span(stats, finishedOn: finishedOn, separator: " to ",
+                   relativeTo: now, calendar: calendar)
+        return finishedAccessibilityValue(stats, estimateHours: estimateHours) + ", " + dates
     }
 
     /// What VoiceOver reads for a card, as one sentence.
