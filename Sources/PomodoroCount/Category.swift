@@ -46,6 +46,59 @@ struct ProjectInfo: Codable, Equatable {
     }
 }
 
+/// A project that has been finished: off the Focus tab, its card kept.
+///
+/// Held in `Settings.finishedProjects`, a list of its own — which is exactly
+/// what the one-time-tasks design refused to add, and the difference is the
+/// point. A task has to be walked by everything that walks categories. A
+/// finished project has to be walked by *nothing*: not `resolve`, not
+/// `todayProgress`, not the advance, not the goal total. Left in
+/// `settings.categories` behind a `finishedOn`, it would need a filter at
+/// every one of those sites, and the one that was missed would put a dead
+/// project back in the ranking.
+///
+/// Its records are untouched and keep its name — the archiving
+/// `removeCategory` already does — so its stats come from the same records
+/// by the same arithmetic as a live project's.
+struct FinishedProject: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var estimateHours: Int?
+    /// Kept only so reopening can put the row back as it was.
+    var dailyGoal: Int
+    var finishedOn: Date
+
+    init(id: UUID = UUID(), name: String, estimateHours: Int?, dailyGoal: Int,
+         finishedOn: Date) {
+        self.id = id
+        self.name = name
+        self.estimateHours = estimateHours
+        self.dailyGoal = dailyGoal
+        self.finishedOn = finishedOn
+    }
+
+    /// Field by field, for the two reasons `ProjectInfo.init(from:)` and
+    /// `Settings.init(from:)` each give. The estimate goes through
+    /// `ProjectInfo.clampedEstimate`, the one rule for a stored estimate: a
+    /// hand-edited 0 or `Int.max` here would reach the same hours-times-60
+    /// arithmetic a live project's does, and reopening would carry it back
+    /// into the category list. And a missing id or goal is not worth the
+    /// whole store: one throwing entry fails `finishedProjects`, which fails
+    /// `Settings`, which backs the file up as unreadable. The id only keys
+    /// SwiftUI; a goal of 1 is what a newly added row gets. The name and the
+    /// date stay required — without them there is no card to show.
+    /// Encoding stays synthesized: what the app writes is already in range.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id            = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name          = try c.decode(String.self, forKey: .name)
+        estimateHours = ProjectInfo.clampedEstimate(
+            try c.decodeIfPresent(Int.self, forKey: .estimateHours))
+        dailyGoal     = try c.decodeIfPresent(Int.self, forKey: .dailyGoal) ?? 1
+        finishedOn    = try c.decode(Date.self, forKey: .finishedOn)
+    }
+}
+
 /// A named bucket for pomodoros, with an optional daily goal.
 ///
 /// Records reference a category by `name`, never by `id` — re-adding a category

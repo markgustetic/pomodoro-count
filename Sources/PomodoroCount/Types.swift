@@ -149,6 +149,9 @@ struct Settings: Codable {
     /// anyone who closes their laptop overnight. A stamp is checked whenever the
     /// app next looks, however it finds out the day turned over.
     var targetAimedOn: Date?
+    /// Projects that have been finished, in the order they were. See
+    /// `FinishedProject` for why this is not just a flag on a category.
+    var finishedProjects: [FinishedProject] = []
     /// The hour (0–23) of the end-of-day reminder. nil means no reminder.
     var nudgeHour: Int?
 
@@ -180,6 +183,7 @@ struct Settings: Codable {
         autoAdvanceTarget     = try c.decodeIfPresent(Bool.self, forKey: .autoAdvanceTarget) ?? true
         targetPinned          = try c.decodeIfPresent(Bool.self, forKey: .targetPinned) ?? false
         targetAimedOn         = try c.decodeIfPresent(Date.self, forKey: .targetAimedOn)
+        finishedProjects      = try c.decodeIfPresent([FinishedProject].self, forKey: .finishedProjects) ?? []
         nudgeHour             = try c.decodeIfPresent(Int.self, forKey: .nudgeHour)
         // `usesFallbackBucket` and `defaultCategoryName` were dropped. Decoding
         // is key-by-key, so a data.json still carrying them just ignores them.

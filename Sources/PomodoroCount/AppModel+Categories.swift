@@ -94,12 +94,25 @@ extension AppModel {
 @MainActor
 extension AppModel {
 
+    /// True when a finished project holds this name.
+    ///
+    /// The name stays reserved for as long as the card exists. Records are
+    /// keyed by name, so a new category called "Thesis" would silently
+    /// absorb a finished thesis's history, and a card that is meant to be a
+    /// closed account would keep growing. Reopening the project, or removing
+    /// its card, is how the name comes back.
+    func isFinishedProjectName(_ name: String) -> Bool {
+        let wanted = Category.normalized(name)
+        return settings.finishedProjects.contains { Category.normalized($0.name) == wanted }
+    }
+
     /// Names must be unique across the user's categories and the fallback name.
     /// `excluding` lets a category keep its own name while being renamed.
     func isCategoryNameAvailable(_ name: String, excluding id: UUID? = nil) -> Bool {
         let wanted = Category.normalized(name)
         guard !wanted.isEmpty else { return false }
         guard wanted != Category.normalized(settings.fallbackName) else { return false }
+        guard !isFinishedProjectName(name) else { return false }
         return !settings.categories.contains {
             $0.id != id && Category.normalized($0.name) == wanted
         }
@@ -113,6 +126,7 @@ extension AppModel {
     func isFallbackNameAvailable(_ name: String) -> Bool {
         let wanted = Category.normalized(name)
         guard !wanted.isEmpty else { return false }
+        guard !isFinishedProjectName(name) else { return false }
         return !settings.categories.contains { Category.normalized($0.name) == wanted }
     }
 

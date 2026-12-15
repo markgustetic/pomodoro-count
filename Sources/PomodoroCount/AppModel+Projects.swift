@@ -32,23 +32,32 @@ extension AppModel {
         return true
     }
 
-    /// Whether there is anything for History's Projects view to show. The
-    /// view is offered only then, so History is unchanged for anyone who has
-    /// never made a project.
+    /// Whether there is anything for History's Projects view to show — a
+    /// live project or a finished one. The view is offered only then, so
+    /// History is unchanged for anyone who has never made a project. Finished
+    /// ones count, or the view would vanish the moment the last project was
+    /// done, taking every card with it.
     var hasProjects: Bool {
-        settings.categories.contains(where: \.isProject)
+        settings.categories.contains(where: \.isProject) || !settings.finishedProjects.isEmpty
     }
 
-    /// Stats for every project, keyed by normalized name, in one pass over
-    /// the records. Thin over `ProjectStats.compute`, which is where the
-    /// arithmetic and its tests live.
+    /// Stats for every project, live and finished, keyed by normalized name,
+    /// in one pass over the records. Thin over `ProjectStats.compute`, which
+    /// is where the arithmetic and its tests live. A live project is measured
+    /// to `now`, a finished one to the day it finished. The keys cannot
+    /// collide: a finished project's name is reserved (`isFinishedProjectName`).
     func projectStats(now: Date = Date()) -> [String: ProjectStats] {
-        let requests = settings.categories.filter(\.isProject).map {
+        let live = settings.categories.filter(\.isProject).map {
             ProjectStats.Request(name: $0.name,
                                  estimateHours: $0.project?.estimateHours,
                                  endingAt: now)
         }
-        return ProjectStats.compute(records: records, requests: requests,
+        let finished = settings.finishedProjects.map {
+            ProjectStats.Request(name: $0.name,
+                                 estimateHours: $0.estimateHours,
+                                 endingAt: $0.finishedOn)
+        }
+        return ProjectStats.compute(records: records, requests: live + finished,
                                     fallbackMinutes: settings.workMinutes)
     }
 
@@ -75,5 +84,90 @@ extension AppModel {
         return stats[Category.normalized(category.name)].map {
             ProjectReadout.progress($0, estimateHours: project.estimateHours)
         }
+    }
+
+    /// Whether a row can be finished right now: it is a project, and no
+    /// focus session aimed at it is in flight.
+    ///
+    /// The second half is the one that needs saying. A session's record goes
+    /// to whatever its target resolves to *when it ends*, and a name no
+    /// longer in the list resolves to the bucket. Finishing mid-session would
+    /// send that session's pomodoro there: the project would lose the last
+    /// thing done on it and its card would be one short for good. Paused
+    /// counts as in flight — the session is still owed a record. A session
+    /// aimed anywhere else is no obstacle.
+    func canFinishProject(id: UUID) -> Bool {
+        guard let category = settings.categories.first(where: { $0.id == id }),
+              category.isProject
+        else { return false }
+        guard phase == .work else { return true }
+        return resolve(sessionTarget).map(Category.normalized)
+            != Category.normalized(category.name)
+    }
+
+    /// Takes a project off the Focus tab and files its card. Returns false
+    /// and changes nothing when `canFinishProject` says no.
+    ///
+    /// One assignment to `settings`, so one write. The row leaves exactly as
+    /// `removeCategory` removes one — its records keep their name, and a pin
+    /// on it is cleared, because a pin left on a name that no longer resolves
+    /// would silently pin the bucket. `realignTarget()` is not called, as it
+    /// isn't on removal: the target name left behind reads as the bucket
+    /// until the next record or pick moves it.
+    @discardableResult
+    func finishProject(id: UUID, now: Date = Date()) -> Bool {
+        guard canFinishProject(id: id),
+              let category = settings.categories.first(where: { $0.id == id })
+        else { return false }
+        var updated = settings
+        updated.categories.removeAll { $0.id == id }
+        updated.finishedProjects.append(FinishedProject(
+            name: category.name,
+            estimateHours: category.project?.estimateHours,
+            dailyGoal: category.dailyGoal,
+            finishedOn: now))
+        if updated.sessionTargetName.map(Category.normalized) == Category.normalized(category.name) {
+            updated.targetPinned = false
+        }
+        settings = updated
+        return true
+    }
+
+    /// Puts a finished project back on the Focus tab with the goal and
+    /// estimate it had, and drops its card. Its records were never touched,
+    /// so they are simply its own again.
+    ///
+    /// At the **end** of the ranking: it has been out of the plan, and
+    /// reappearing above today's priorities would re-aim the day on the
+    /// strength of a click in History. The user can drag it up. The end is
+    /// also below every one-time task, which keeps the tasks-on-top line
+    /// (`TaskExpiry.moveKeepsTasksOnTop`) without having to look for it.
+    ///
+    /// The name guard cannot fail through the app — the name was reserved
+    /// the whole time — but a hand-edited file can hold a live row with a
+    /// finished project's name, and two rows with one name is the state
+    /// every other path here refuses to create.
+    @discardableResult
+    func reopenProject(id: UUID) -> Bool {
+        guard let entry = settings.finishedProjects.first(where: { $0.id == id }),
+              !categoryExists(entry.name),
+              Category.normalized(entry.name) != Category.normalized(settings.fallbackName)
+        else { return false }
+        var updated = settings
+        updated.finishedProjects.removeAll { $0.id == id }
+        updated.categories.append(Category(
+            name: entry.name,
+            dailyGoal: entry.dailyGoal,
+            project: ProjectInfo(estimateHours: entry.estimateHours)))
+        settings = updated
+        return true
+    }
+
+    /// Drops a finished project's card. Its pomodoros stay in history under
+    /// its name, which becomes an ordinary archived name again — free to be
+    /// re-added, and reunited with them if it is.
+    func removeFinishedProject(id: UUID) {
+        guard settings.finishedProjects.contains(where: { $0.id == id }) else { return }
+        settings.finishedProjects.removeAll { $0.id == id }
     }
 }
