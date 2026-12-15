@@ -17,6 +17,10 @@ struct ProjectOptionsPopover: View {
     /// nil turns the row back into a category.
     let apply: (ProjectInfo?) -> Void
 
+    /// Whether the row came in with an estimate, so the unticked caption
+    /// can say that Done forgets it.
+    private let hadEstimate: Bool
+
     @State private var tracking: Bool
     @State private var estimateText: String
     @Environment(\.palette) private var palette
@@ -26,6 +30,7 @@ struct ProjectOptionsPopover: View {
         self.name = name
         self._isPresented = isPresented
         self.apply = apply
+        self.hadEstimate = project?.estimateHours != nil
         _tracking = State(initialValue: project != nil)
         _estimateText = State(initialValue: project?.estimateHours.map(String.init) ?? "")
     }
@@ -59,7 +64,8 @@ struct ProjectOptionsPopover: View {
             // question the toggle raises: nothing is lost either way.
             Text(tracking
                  ? "Keeps lifetime hours under Projects in History. Pomodoros already logged here count."
-                 : "Tracked day by day, like any category. Its pomodoros stay in your history.")
+                 : "Tracked day by day, like any category. Its pomodoros stay in your history."
+                   + (hadEstimate ? " Its estimate is forgotten." : ""))
                 .font(.caption2)
                 .foregroundStyle(palette.textDim)
                 .fixedSize(horizontal: false, vertical: true)

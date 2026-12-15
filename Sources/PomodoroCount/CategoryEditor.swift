@@ -71,7 +71,7 @@ struct AddCategoryForm: View {
                 SegmentedControl(
                     items: [(value: false, label: "Category"), (value: true, label: "Project")],
                     selection: $asProject,
-                    accessibilityLabel: "Kind")
+                    accessibilityLabel: "Category or project")
             }
 
             TextField("Name", text: $name)
@@ -83,7 +83,9 @@ struct AddCategoryForm: View {
 
             // Say why Add is disabled rather than leaving a dead button. Stays
             // quiet while the field is still empty — that isn't a mistake yet.
-            if !trimmed.isEmpty && !canAdd {
+            // The name alone, not `canAdd`: that now covers the estimate too,
+            // so it can no longer stand in for "the name is taken".
+            if !trimmed.isEmpty && !model.isCategoryNameAvailable(name) {
                 Text("That name is already taken.")
                     .font(.caption2)
                     .foregroundStyle(palette.error)
@@ -337,8 +339,10 @@ struct CategorySettingsRow: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
-                    // `.action`, the quiet-at-rest style: it sits beside the
-                    // destructive remove control and must not compete with it.
+                    // `.action`: it rests in the interactive colour, like the
+                    // `±` on a Focus row, so it reads as clickable. Never
+                    // `.destructive`, which warns on hover and belongs to the
+                    // remove control beside it.
                     .buttonStyle(HoverTextButtonStyle())
                     .help(category.isProject ? "Project options" : "Track as a project…")
                     .accessibilityLabel("Project options for \(category.name)")

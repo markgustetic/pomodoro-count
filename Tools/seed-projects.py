@@ -15,6 +15,14 @@ Writes the app's own JSON shape by hand, which StoreSeed.swift warns against
 for *tests* — a fixture drifts silently. This is not a test: nothing asserts
 on it, and a drifted key shows up as a card with no hours in the render it
 exists to produce.
+
+Refuses any store whose first two categories are not Alpha and Bravo, the
+--seed-store shape, before writing anything: it replaces every record, so
+pointed at a real data.json by mistake it would wipe the history.
+
+Aims the session target at Alpha, stamped today. --preview renders the store
+as-is and never realigns, so without it the bucket is the target, a state a
+real launch would not be in.
 """
 import datetime as dt
 import json
@@ -26,6 +34,12 @@ if len(sys.argv) != 2:
 path = sys.argv[1]
 with open(path) as f:
     store = json.load(f)
+
+names = [c.get("name") for c in store.get("settings", {}).get("categories", [])]
+if names[:2] != ["Alpha", "Bravo"]:
+    sys.exit(f"{path} does not look like a --seed-store file (its first two "
+             f"categories are {names[:2]}, not ['Alpha', 'Bravo']); refusing "
+             "to replace its records.")
 
 now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 
@@ -62,6 +76,8 @@ store["settings"]["finishedProjects"] = [{
     "id": str(uuid.uuid4()).upper(), "name": "Tax return",
     "estimateHours": 5, "dailyGoal": 1, "finishedOn": stamp(180),
 }]
+store["settings"]["sessionTargetName"] = "Alpha"
+store["settings"]["targetAimedOn"] = stamp(0)
 store["records"] = records
 
 with open(path, "w") as f:
