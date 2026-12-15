@@ -15,7 +15,8 @@ extension AppModel {
     /// saves in its own format, without them, and a record's length cannot be
     /// worked out again afterwards. Seeing a newer version makes that build
     /// copy the file aside first (see `load()`), which is the whole purpose
-    /// of the number.
+    /// of the number. That copy has a fixed name the next downgrade writes
+    /// over, which is why this build moves it aside when it finds one.
     nonisolated static let currentSchemaVersion = 2
 
     /// Internal rather than private so `StoreSeed` can write a store in the
@@ -91,6 +92,10 @@ extension AppModel {
             unreadStoreNeedsRescue = !setAsideUnreadStore()
             return
         }
+        // Before anything else can go wrong: a fixed-name backup beside this
+        // file was left by an older build, out of a store this one reads in
+        // full, and that build will write the same name over it next time.
+        setAsideOlderBuildsBackups()
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let persisted = try? decoder.decode(Persisted.self, from: data) else {
@@ -111,9 +116,12 @@ extension AppModel {
         // A newer build wrote this file. We'll read what we understand and then
         // save in our own older format, which would drop whatever we don't — so
         // keep a copy first. Downgrading should never cost anyone their history.
+        // Timestamped, not fixed: a fixed name is overwritten by the next
+        // downgrade, taking the first one's copy with it (see `StoreBackup`).
         if persisted.schemaVersion > Self.currentSchemaVersion {
             let backup = storeURL.deletingLastPathComponent()
-                .appendingPathComponent("data-v\(persisted.schemaVersion)-backup.json")
+                .appendingPathComponent(StoreBackup.timestampedName(
+                    schemaVersion: persisted.schemaVersion, at: Date()))
             try? data.write(to: backup, options: .atomic)
             NSLog("data.json is schema v\(persisted.schemaVersion); backed up to \(backup.lastPathComponent)")
         }
@@ -190,6 +198,38 @@ extension AppModel {
             if Self.isMissingFile(error) { return true }
             NSLog("data.json could not be set aside, so nothing will be saved over it: \(error)")
             return false
+        }
+    }
+
+    /// Renames every fixed-name backup an older build left beside the store
+    /// to a timestamped one, where no build will ever write.
+    ///
+    /// Those builds name their backup `data-v<N>-backup.json` and overwrite it
+    /// on every downgrade, so the copy from the first round trip survives only
+    /// until the second (`StoreBackup` walks through it). This build cannot
+    /// stop them: version-1 builds are already shipped and still write the
+    /// fixed name. All it can do is get a copy out of their way once it has
+    /// seen it — a copy two downgrades made before this build ran is already
+    /// lost.
+    ///
+    /// A rename, not a copy: nothing is read or rewritten, and nothing here
+    /// touches `data.json`, so it triggers no save. A failed move is logged and
+    /// left for the next load to try again; it must never stop this one.
+    private func setAsideOlderBuildsBackups() {
+        let dir = storeURL.deletingLastPathComponent()
+        let fm = FileManager.default
+        for version in StoreBackup.versionsOlderBuildsMayHaveBackedUp(current: Self.currentSchemaVersion) {
+            let name = StoreBackup.fixedName(schemaVersion: version)
+            let fixed = dir.appendingPathComponent(name)
+            guard fm.fileExists(atPath: fixed.path) else { continue }
+            let target = dir.appendingPathComponent(
+                StoreBackup.timestampedName(schemaVersion: version, at: Date()))
+            do {
+                try fm.moveItem(at: fixed, to: target)
+                NSLog("\(name) left by an older build; moved to \(target.lastPathComponent)")
+            } catch {
+                NSLog("\(name) could not be moved out of an older build's way: \(error)")
+            }
         }
     }
 
