@@ -1,5 +1,29 @@
 import Foundation
 
+/// What makes a category a project: it keeps score over its whole life, and
+/// may have a total to measure that against.
+///
+/// A struct holding one field, rather than a `Bool` and a loose estimate on
+/// `Category`: the kind and its data arrive and leave together, so a category
+/// can never carry an estimate it has no use for. A project with no estimate
+/// is `ProjectInfo()`, which is not the same as no project.
+struct ProjectInfo: Codable, Equatable {
+    /// The whole job, in hours. nil for a project with nothing to measure
+    /// against — a plain lifetime counter.
+    var estimateHours: Int?
+
+    static let estimateRange = 1...9999
+
+    /// The form the model stores. Below 1 is no estimate at all; above the
+    /// cap is the cap. The add form refuses both before they get here; this
+    /// is for a value that arrives some other way.
+    var normalized: ProjectInfo {
+        ProjectInfo(estimateHours: estimateHours.flatMap {
+            $0 < Self.estimateRange.lowerBound ? nil : min($0, Self.estimateRange.upperBound)
+        })
+    }
+}
+
 /// A named bucket for pomodoros, with an optional daily goal.
 ///
 /// Records reference a category by `name`, never by `id` — re-adding a category
@@ -25,6 +49,22 @@ struct Category: Codable, Identifiable, Equatable {
 
     /// A one-time task: a category that leaves at the next day change.
     var isTask: Bool { expiresOn != nil }
+
+    /// Set for a project. nil for a standing category and for a task — a
+    /// task and a project are never the same row (`setProject` refuses a
+    /// task, `addTask` sets none).
+    ///
+    /// Optional so the synthesized decoder treats it as `decodeIfPresent` and
+    /// every existing data.json loads with no projects.
+    ///
+    /// A project's *start* is not stored here. It is the day of the first
+    /// record under the name: a stored start would have to be invented for a
+    /// category converted after months of use, and could then disagree with
+    /// the records it claims to summarise.
+    var project: ProjectInfo? = nil
+
+    /// A project: a category that also keeps lifetime hours.
+    var isProject: Bool { project != nil }
 
     /// The form used for uniqueness comparisons. Names are compared
     /// case-insensitively with surrounding whitespace ignored, so "  Work " and
@@ -72,6 +112,10 @@ struct CategoryProgress: Identifiable {
     /// working without the argument.
     var isTask: Bool = false
 
+    /// True for a project. Defaulted for the reason `isTask` is: the
+    /// memberwise initialiser's existing call sites keep working.
+    var isProject: Bool = false
+
     /// A goal of 0 means "no target", so it can never be met.
     var isMet: Bool { goal > 0 && done >= goal }
 
@@ -96,10 +140,12 @@ struct CategoryProgress: Identifiable {
         // VoiceOver, so this is the only place it can hear that the row leaves
         // tomorrow.
         let task = isTask ? ", today only" : ""
+        // Likewise the flag: the glyph is decoration, this is the statement.
+        let project = isProject ? ", project" : ""
         guard goal > 0 else {
-            return "\(done) \(done == 1 ? "pomodoro" : "pomodoros")" + target + task
+            return "\(done) \(done == 1 ? "pomodoro" : "pomodoros")" + target + task + project
         }
-        return "\(done) of \(goal) pomodoros" + (isMet ? ", goal met" : "") + target + task
+        return "\(done) of \(goal) pomodoros" + (isMet ? ", goal met" : "") + target + task + project
     }
 }
 

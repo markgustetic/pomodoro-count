@@ -72,7 +72,8 @@ extension AppModel {
                 goal: category.dailyGoal,
                 isFallback: false,
                 isTarget: normalizedTarget == Category.normalized(category.name),
-                isTask: category.isTask)
+                isTask: category.isTask,
+                isProject: category.isProject)
         }
 
         // Unconditional: it is the only row that can take a pomodoro belonging
@@ -137,12 +138,14 @@ extension AppModel {
     }
 
     /// Returns false and changes nothing when the name is empty or taken.
+    /// Pass `project` to add the row as a project.
     @discardableResult
-    func addCategory(name: String, dailyGoal: Int) -> Bool {
+    func addCategory(name: String, dailyGoal: Int, project: ProjectInfo? = nil) -> Bool {
         guard isCategoryNameAvailable(name) else { return false }
         settings.categories.append(Category(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-            dailyGoal: min(max(dailyGoal, 0), 20)))
+            dailyGoal: min(max(dailyGoal, 0), 20),
+            project: project?.normalized))
         return true
     }
 
