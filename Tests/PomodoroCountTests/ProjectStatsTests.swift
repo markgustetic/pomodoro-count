@@ -60,6 +60,15 @@ import Foundation
         #expect(s.minutes == 55)
     }
 
+    /// One project can hold both kinds: stored lengths count as stored, the
+    /// rest at the fallback.
+    @Test func storedAndUnstoredLengthsMix() {
+        let s = stats([rec(at(12, 15), minutes: 25), rec(at(12, 14), minutes: nil),
+                       rec(at(12, 15), minutes: 30)], fallback: 50)
+        #expect(s.minutes == 105)
+        #expect(s.pomodoros == 3)
+    }
+
     @Test func daysWorkedCountsCalendarDays() {
         let s = stats([rec(at(12, 14, hour: 23)), rec(at(12, 15, hour: 0)), rec(at(12, 15))])
         #expect(s.pomodoros == 3)
@@ -115,6 +124,20 @@ import Foundation
                 == cal.date(byAdding: .weekOfYear, value: -25, to: at(12, 14, hour: 0)))
         // Truncation is about the trend only: the totals keep everything.
         #expect(s.pomodoros == 2)
+    }
+
+    /// Exactly the cap is shown whole; one week more and the oldest goes.
+    @Test func twentySixWeeksAreKeptWholeAndTwentySevenAreNot() {
+        let monday = at(12, 14)
+        let s26 = stats([rec(cal.date(byAdding: .weekOfYear, value: -25, to: monday)!),
+                         rec(at(12, 15))])
+        #expect(s26.weeks.count == 26)
+        #expect(!s26.weeksTruncated)
+        let s27 = stats([rec(cal.date(byAdding: .weekOfYear, value: -26, to: monday)!),
+                         rec(at(12, 15))])
+        #expect(s27.weeks.count == 26)
+        #expect(s27.weeksTruncated)
+        #expect(s27.weeks.first?.minutes == 0)
     }
 
     // MARK: Pace
@@ -190,11 +213,110 @@ import Foundation
     }
 
     /// Can't happen through the app — a finished name takes no new records —
-    /// but a hand-edited file can do it, and the trend must not drop them.
-    @Test func aRecordAfterTheEndStillShowsInTheTrend() {
+    /// but a hand-edited file or a clock change can do it. The totals count
+    /// the record; the trend still ends at the week of the end, because one
+    /// bogus future date must not drag the 26-week window off the real weeks.
+    @Test func aRecordAfterTheEndCountsButTheTrendEndsAtTheEnd() {
         let s = stats([rec(at(11, 3)), rec(at(11, 20))], endingAt: at(11, 12, hour: 12))
-        #expect(s.weeks.last?.start == at(11, 16, hour: 0))
         #expect(s.minutes == 100)
+        #expect(s.pomodoros == 2)
+        #expect(s.weeks.last?.start == at(11, 9, hour: 0))
+        #expect(s.weeks.map(\.minutes) == [50, 0])
+    }
+
+    /// The same, a long way off: a record years ahead must not empty the
+    /// trend of every real week.
+    @Test func aFarFutureRecordDoesNotHideTheRealTrend() {
+        let s = stats([rec(at(12, 1)), rec(at(12, 15)), rec(at(3, 1, year: 2031))])
+        #expect(s.pomodoros == 3)
+        #expect(s.weeks.count == 3)
+        #expect(s.weeks.last == WeekStat(start: at(12, 14, hour: 0), minutes: 50))
+        #expect(!s.weeksTruncated)
+    }
+
+    // MARK: Calendars with awkward weeks
+
+    /// In Santiago the clocks went forward at midnight on Sunday 6 September
+    /// 2026, so with Sunday-first weeks that week starts at 01:00. Stepping
+    /// seven days from there kept every later cursor at 01:00 while every
+    /// later week's key was 00:00, and the rest of the trend read zero.
+    private var santiago: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "America/Santiago")!
+        c.firstWeekday = 1
+        c.locale = Locale(identifier: "en_US")
+        return c
+    }
+
+    private func santiagoStats(endingAt: DateComponents) -> (ProjectStats, Calendar) {
+        let c = santiago
+        // A 60-minute record each Sunday at noon, 16 August to 18 October:
+        // ten Sundays, ten weeks, the fourth of them the one the change began.
+        let records = (0..<10).map { i in
+            Record(at: c.date(from: DateComponents(year: 2026, month: 8, day: 16 + 7 * i,
+                                                   hour: 12))!,
+                   source: "manual", category: "Thesis", minutes: 60)
+        }
+        let s = ProjectStats.compute(
+            records: records,
+            requests: [.init(name: "Thesis", estimateHours: nil,
+                             endingAt: c.date(from: endingAt)!)],
+            fallbackMinutes: 50, calendar: c)["thesis"]!
+        return (s, c)
+    }
+
+    @Test func aWeekStartingAtASkippedMidnightDoesNotZeroTheRestOfTheTrend() {
+        let (s, c) = santiagoStats(endingAt: DateComponents(year: 2026, month: 10, day: 21,
+                                                            hour: 12))
+        #expect(s.minutes == 600)
+        #expect(s.weeks.count == 10)
+        #expect(s.weeks.allSatisfy { $0.minutes == 60 })
+        #expect(s.weeks.map(\.minutes).reduce(0, +) == s.minutes)
+        #expect(s.weeks.last?.start
+                == c.dateInterval(of: .weekOfYear,
+                                  for: c.date(from: DateComponents(year: 2026, month: 10,
+                                                                   day: 18, hour: 12))!)?.start)
+        #expect(s.daysWorked == 10)
+    }
+
+    /// The day sums across the same change: today is the day that starts at
+    /// 01:00, and the trailing seven days around it miss nothing and double
+    /// nothing.
+    @Test func dayTotalsAreRightAcrossASkippedMidnight() {
+        let (onTheDay, _) = santiagoStats(endingAt: DateComponents(year: 2026, month: 9, day: 6,
+                                                                   hour: 18))
+        #expect(onTheDay.minutesToday == 60)
+        #expect(onTheDay.minutesThisWeek == 60)
+        #expect(onTheDay.daysWorked == 10)
+
+        let (sixDaysOn, _) = santiagoStats(endingAt: DateComponents(year: 2026, month: 9, day: 12,
+                                                                    hour: 18))
+        #expect(sixDaysOn.minutesToday == 0)
+        #expect(sixDaysOn.minutesThisWeek == 60)
+
+        let (sevenDaysOn, _) = santiagoStats(endingAt: DateComponents(year: 2026, month: 9,
+                                                                      day: 13, hour: 18))
+        #expect(sevenDaysOn.minutesToday == 60)
+        #expect(sevenDaysOn.minutesThisWeek == 60)
+    }
+
+    /// With Sunday-first weeks a Sunday opens its week rather than closing
+    /// the one before.
+    @Test func aSundayFirstCalendarBucketsSundayIntoTheWeekItStarts() {
+        var c = cal
+        c.firstWeekday = 1
+        let sunday = c.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 10))!
+        let saturday = c.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 10))!
+        let s = ProjectStats.compute(
+            records: [rec(saturday), rec(sunday)],
+            requests: [.init(name: "Thesis", estimateHours: nil, endingAt: now)],
+            fallbackMinutes: 50, calendar: c)["thesis"]!
+        #expect(s.weeks == [
+            WeekStat(start: c.date(from: DateComponents(year: 2026, month: 12, day: 6))!,
+                     minutes: 50),
+            WeekStat(start: c.date(from: DateComponents(year: 2026, month: 12, day: 13))!,
+                     minutes: 50),
+        ])
     }
 
     // MARK: Progress

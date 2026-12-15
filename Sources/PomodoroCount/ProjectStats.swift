@@ -124,20 +124,32 @@ struct ProjectStats: Equatable {
         s.minutesToday = days[today] ?? 0
         s.minutesThisWeek = minutes(in: days, last: 7, endingOn: today, calendar: calendar)
 
-        // Weeks, from the first record's week through the end's. `max` with
-        // the last record because a hand-edited file can hold a record dated
-        // after a project finished, and the trend must not silently drop it.
+        // Weeks, from the first record's week through the week of the end —
+        // not of the last record. A record dated after the end (a hand-edited
+        // file, a clock that was wrong for a day) still counts in the totals
+        // above, but one bogus future date must not drag the 26-week window
+        // off into weeks that haven't happened and hide every real one.
         var byWeek: [Date: Int] = [:]
         for (day, minutes) in days {
             byWeek[weekStart(of: day, calendar), default: 0] += minutes
         }
         var all: [WeekStat] = []
         var cursor = weekStart(of: first, calendar)
-        let finalWeek = weekStart(of: max(today, last), calendar)
+        let finalWeek = weekStart(of: today, calendar)
         while cursor <= finalWeek {
             all.append(WeekStat(start: cursor, minutes: byWeek[cursor] ?? 0))
-            guard let next = calendar.date(byAdding: .weekOfYear, value: 1, to: cursor)
+            // Step by asking the calendar where the next week starts, through
+            // the same `weekStart` the keys came from, never by adding a week.
+            // Where a DST change skips midnight on the day a week begins
+            // (America/Santiago, Sun 6 Sep 2026, Sunday-first) that week
+            // starts at 01:00, and adding a week from there stayed at 01:00
+            // while every later key was 00:00 — so every later bar read zero.
+            // A start that does not move forward ends the loop, so no
+            // calendar can make it spin.
+            guard let end = calendar.dateInterval(of: .weekOfYear, for: cursor)?.end
             else { break }
+            let next = weekStart(of: end, calendar)
+            guard next > cursor else { break }
             cursor = next
         }
         s.weeksTruncated = all.count > maxWeeks
