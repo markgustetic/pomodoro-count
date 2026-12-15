@@ -350,7 +350,17 @@ struct ProjectProgressBar: View {
     }
 }
 
-/// Hours per week, one bar per week, oldest first.
+/// Hours per week, one bar per week, oldest first, on a fixed grid of
+/// `ProjectStats.maxWeeks` slots with the latest week in the last one.
+///
+/// Fixed, not divided by the project's own week count, so bars are one
+/// width on every card, cards line up in time, and a young project is an
+/// honest sliver at the right instead of a few full-width slabs —
+/// `TrendLayout` has the account. Empty lead-in slots draw nothing, not a
+/// stub: "had not started" must not look like "a week with no work".
+/// `lit`, `hovered` and the forced `--hover-graph` index all stay in *week*
+/// space, so the tooltip host and `ProjectReadout.weekTooltip` never see a
+/// slot.
 ///
 /// The strip tracks the pointer and reports it; it does not draw the hover
 /// card. `TrendTooltipHost` does, for the reason `Sparkline.hoverReporter`
@@ -371,24 +381,37 @@ struct ProjectTrend: View {
 
     @Environment(\.palette) private var palette
 
+    /// Slots in the grid — the most weeks `ProjectStats` ever hands over.
+    static let slots = ProjectStats.maxWeeks
+
     var body: some View {
         let peak = max(1, weeks.map(\.minutes).max() ?? 1)
+        let leadIn = max(0, Self.slots - weeks.count)
         HStack(alignment: .bottom, spacing: 2) {
-            ForEach(Array(weeks.enumerated()), id: \.offset) { index, week in
-                // A small fixed radius, not a `Capsule`: the sparkline's
-                // capsules are narrow, but a young project has few weeks and
-                // each column here is wider than the strip is tall. As
-                // capsules, a full week rendered as a circle and a half week
-                // as a wide pill, and no height read as a height.
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(LinearGradient(colors: [palette.accent, palette.accent2],
-                                         startPoint: .top, endPoint: .bottom))
-                    // Only the hovered week stays lit, as on the History
-                    // chart, so the card can't be read as some other week's.
-                    .opacity(lit == nil || lit == index ? 1 : 0.4)
-                    .frame(maxWidth: .infinity)
-                    // A 2pt stub for an idle week: a gap you can still point at.
-                    .frame(height: max(2, CGFloat(week.minutes) / CGFloat(peak) * height))
+            ForEach(0..<Self.slots, id: \.self) { slot in
+                let index = slot - leadIn
+                if weeks.indices.contains(index) {
+                    // A small fixed radius, not a `Capsule`. Chosen when a
+                    // young project's few columns were wider than the strip
+                    // is tall and a capsule turned a full week into a circle;
+                    // on the fixed grid columns are narrow, and the square
+                    // shoulders still read as a height where a capsule's
+                    // round end would eat a third of a short bar.
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(LinearGradient(colors: [palette.accent, palette.accent2],
+                                             startPoint: .top, endPoint: .bottom))
+                        // Only the hovered week stays lit, as on the History
+                        // chart, so the card can't be read as some other week's.
+                        .opacity(lit == nil || lit == index ? 1 : 0.4)
+                        .frame(maxWidth: .infinity)
+                        // A 2pt stub for an idle week: a gap you can still point at.
+                        .frame(height: max(2, CGFloat(weeks[index].minutes) / CGFloat(peak) * height))
+                } else {
+                    // Lead-in: holds its slot so every bar keeps the grid's
+                    // width, and draws nothing.
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: 0)
+                }
             }
         }
         .frame(height: height, alignment: .bottom)
@@ -414,12 +437,15 @@ struct ProjectTrend: View {
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let local):
-                        // Equal columns, ignoring the drawn gaps, so an idle
-                        // week's 2pt stub is as reachable as a busy one —
-                        // `SparklineLayout` has the reasoning.
-                        hovered = SparklineLayout.index(atX: local.x,
-                                                        width: geo.size.width,
-                                                        count: weeks.count)
+                        // Equal columns over the whole grid, ignoring the
+                        // drawn gaps, so an idle week's 2pt stub is as
+                        // reachable as a busy one — `SparklineLayout` has the
+                        // reasoning — and nil over the lead-in, so no
+                        // tooltip names a week before the project began.
+                        hovered = TrendLayout.week(atX: local.x,
+                                                   width: geo.size.width,
+                                                   slots: Self.slots,
+                                                   filled: weeks.count)
                         point = CGPoint(x: frame.minX + local.x, y: frame.minY + local.y)
                     case .ended:
                         hovered = nil
@@ -427,13 +453,15 @@ struct ProjectTrend: View {
                     }
                 }
                 // A render has no pointer, so a forced hover gets its
-                // column's centre. `onAppear`, not a computed value: writing
-                // state during layout is how SwiftUI gets an update loop.
+                // week's centre — past the lead-in, over the bar it names.
+                // `onAppear`, not a computed value: writing state during
+                // layout is how SwiftUI gets an update loop.
                 .onAppear {
                     guard let forced = PreviewOverrides.hoveredGraphIndex,
-                          let x = SparklineLayout.centerX(ofColumn: forced,
-                                                          width: geo.size.width,
-                                                          count: weeks.count)
+                          let x = TrendLayout.centerX(ofWeek: forced,
+                                                      width: geo.size.width,
+                                                      slots: Self.slots,
+                                                      filled: weeks.count)
                     else { return }
                     point = CGPoint(x: frame.minX + x, y: frame.midY)
                 }

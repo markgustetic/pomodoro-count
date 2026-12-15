@@ -61,8 +61,10 @@ struct ProjectStats: Equatable {
     var hasRecentWork = false
     var outlook: Outlook = .noEstimate
 
-    /// Half a year of weekly bars. Past that, 26 capsules in a ~250pt card
-    /// are already under 8pt each, and older weeks say little about now.
+    /// Half a year of weekly bars. Past that, 26 bars in a ~250pt card are
+    /// already under 8pt each, and older weeks say little about now. Every
+    /// trend is drawn on this many slots, however young the project
+    /// (`TrendLayout`), so the cards line up.
     static let maxWeeks = 26
 
     /// How far ahead a projected finish is still worth naming as a date.
