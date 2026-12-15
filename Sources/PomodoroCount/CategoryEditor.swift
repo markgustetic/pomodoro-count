@@ -30,13 +30,29 @@ struct AddCategoryForm: View {
     /// Task mode only. Defaults to 1 rather than 0: a task with no goal is not
     /// a task, and the model refuses one.
     @State private var goal = 1
+    /// Category mode only: whether the new row is a project. Local, because
+    /// it is a choice about this one row — `kind` stays the caller's choice
+    /// between a standing row and a task.
+    @State private var asProject = false
+    /// The estimate as typed. Read through `ProjectEstimate.parse`.
+    @State private var estimateText = ""
     @FocusState private var nameFocused: Bool
     @Environment(\.palette) private var palette
 
+    private var estimate: ProjectEstimate { ProjectEstimate.parse(estimateText) }
+
     /// `isCategoryNameAvailable` already rejects empty, whitespace-only, and
     /// anything colliding with a category or the fallback name, so it can drive
-    /// the button state directly.
-    private var canAdd: Bool { model.isCategoryNameAvailable(name) }
+    /// the button state directly. A project additionally needs an estimate
+    /// that is either empty or readable.
+    private var canAdd: Bool {
+        model.isCategoryNameAvailable(name) && (!asProject || estimate != .invalid)
+    }
+
+    private var caption: String {
+        if kind == .task { return "Today's task" }
+        return asProject ? "New project" : "New category"
+    }
 
     private var trimmed: String {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -44,15 +60,26 @@ struct AddCategoryForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(kind == .task ? "Today's task" : "New category")
+            Text(caption)
                 .font(.caption)
                 .foregroundStyle(palette.textDim)
+
+            if kind == .category {
+                // Here, not a second "Add project" button in Settings: the
+                // two forms would be the same form, and starting a project is
+                // a few-times-a-year act that does not earn its own button.
+                SegmentedControl(
+                    items: [(value: false, label: "Category"), (value: true, label: "Project")],
+                    selection: $asProject,
+                    accessibilityLabel: "Kind")
+            }
 
             TextField("Name", text: $name)
                 .textFieldStyle(.roundedBorder)
                 .focused($nameFocused)
                 .onSubmit(add)
-                .accessibilityLabel(kind == .task ? "Task name" : "New category name")
+                .accessibilityLabel(kind == .task ? "Task name"
+                                    : (asProject ? "New project name" : "New category name"))
 
             // Say why Add is disabled rather than leaving a dead button. Stays
             // quiet while the field is still empty — that isn't a mistake yet.
@@ -68,6 +95,20 @@ struct AddCategoryForm: View {
                         .font(.caption.monospacedDigit())
                 }
                 .accessibilityLabel("Pomodoros for this task")
+            }
+
+            if kind == .category && asProject {
+                TextField("Hours estimate (optional)", text: $estimateText)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(add)
+                    .accessibilityLabel("Estimate in hours, optional")
+
+                // Same rule as the taken name: a dead Add button says why.
+                if estimate == .invalid {
+                    Text("Enter whole hours, 1 to 9999.")
+                        .font(.caption2)
+                        .foregroundStyle(palette.error)
+                }
             }
 
             HStack(spacing: 8) {
@@ -99,14 +140,22 @@ struct AddCategoryForm: View {
     }
 
     private func add() {
+        // Return in either text field reaches here whatever the button's
+        // state, so the guard the button shows has to be the guard that runs.
+        guard canAdd else { return }
         let added: Bool
         switch kind {
-        case .category: added = model.addCategory(name: name, dailyGoal: 1)
-        case .task: added = model.addTask(name: name, goal: goal)
+        case .category:
+            added = model.addCategory(
+                name: name, dailyGoal: 1,
+                project: asProject ? ProjectInfo(estimateHours: estimate.value) : nil)
+        case .task:
+            added = model.addTask(name: name, goal: goal)
         }
         guard added else { return }
         name = ""
         goal = 1
+        estimateText = ""
         isPresented = false
     }
 }
