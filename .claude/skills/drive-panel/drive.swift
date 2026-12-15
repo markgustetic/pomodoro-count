@@ -279,7 +279,19 @@ case "measuretabs":
         }
         if let b = buttons.first {
             let f = frame(b)
-            click(CGPoint(x: f.midX, y: f.midY))
+            let centre = CGPoint(x: f.midX, y: f.midY)
+            let panel = (attr(app, kAXWindowsAttribute) as? [AXUIElement])?.first.map { frame($0) } ?? .zero
+            // Rule 6, enforced: a button AX places outside the panel is not
+            // on screen, and a click there lands on whatever is — which
+            // dismisses the panel and turns every later reading into -1. That
+            // is how this command once reported a clipped Settings tab as
+            // "no button 'History'". The frame is the finding; print it.
+            guard panel.contains(centre) else {
+                print("'\(name)' is at \(f), outside the panel \(panel) — the content is "
+                    + "laid out beyond the window, so it is clipped. Not clicking.")
+                return
+            }
+            click(centre)
         } else {
             print("no button '\(name)'")
         }

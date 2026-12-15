@@ -1,0 +1,56 @@
+#!/bin/bash
+# `swift build|run|test`, with the link step told which SDK it is linking against.
+#
+#     Tools/spm build -c release
+#     Tools/spm run PomodoroCount --store s.json
+#
+# A plain `swift build` cannot be trusted to do that any more. SwiftPM's default
+# build system (`swiftbuild`, the default from Swift 6.4) runs the compiler
+# driver directly, and the driver hands the SDK to clang's link step as
+# `--sysroot`. Clang reads the SDK's *version* from `-isysroot`, or failing that
+# from `SDKROOT` in the environment, and from neither `--sysroot`. With nothing
+# to go on it writes the deployment target into the binary twice:
+#
+#     minos 14.0
+#       sdk 14.0      <- compiled against 27.3; every .o in the link says so
+#
+# That second number is what AppKit and SwiftUI read to decide how an app
+# behaves, so the result is an app the system treats as built for macOS 14.
+# build-app.sh checks the stamp and has what that cost.
+#
+# All of it measured on Swift 6.4.4 / Xcode's 27.3 SDK, not assumed:
+#
+#   - `clang --sysroot $SDK` links `-platform_version macos 14.0.0 14.0.0`;
+#     `clang -isysroot $SDK` links `-platform_version macos 14.0.0 27.3`.
+#   - `/usr/bin/swiftc` gets it right by accident: it is an xcrun shim, and xcrun
+#     exports SDKROOT. The toolchain's own swiftc, which the build system runs,
+#     does not.
+#   - `SDKROOT=… swift build` changes nothing — the build system does not pass
+#     its environment down to the link.
+#   - `--build-system native` stamps 27.3, and is deprecated.
+#
+# So the SDK is named to clang's link step outright. `-Xclang-linker` reaches
+# only that step; compiling is unaffected, and an older toolchain that already
+# stamped correctly just hears the same path a second time.
+#
+# The flags are part of the build's identity: switching between this and a bare
+# `swift build` rebuilds everything. Every recipe goes through here for that
+# reason as much as for the stamp — and so that `just dev` and `just preview`
+# run the app the bundle ships, not its macOS 14 twin.
+set -euo pipefail
+
+if [ $# -eq 0 ]; then
+    echo "usage: Tools/spm <build|run|test> [arguments…]" >&2
+    exit 2
+fi
+subcommand="$1"
+shift
+
+# Asked for here, after any DEVELOPER_DIR the caller exported, so the SDK named
+# is the one the build will actually use (`just test` borrows Xcode's).
+sdk="$(xcrun --sdk macosx --show-sdk-path)"
+
+exec swift "$subcommand" \
+    -Xswiftc -Xclang-linker -Xswiftc -isysroot \
+    -Xswiftc -Xclang-linker -Xswiftc "$sdk" \
+    "$@"

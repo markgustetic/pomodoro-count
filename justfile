@@ -60,9 +60,15 @@ run: build
 # (The line directly above a recipe is what `just --list` prints, so the summary
 # goes last.)
 
+# Every recipe that compiles goes through Tools/spm rather than calling `swift`
+# itself. It tells the link step which SDK was used, so the binary is stamped
+# with it — without that macOS runs the app as one built for macOS 14, and a
+# `dev` or `preview` that differs from the bundle that way is not showing you
+# the app. Tools/spm has the measurements.
+
 # Run from source on a scratch store (no bundle; notifications disabled)
 dev store=".build/dev-store/data.json":
-    swift run {{exe}} --store "{{store}}"
+    Tools/spm run {{exe}} --store "{{store}}"
 
 # Run the test suite
 test:
@@ -81,7 +87,7 @@ test:
             exit 1
         fi
     fi
-    swift test
+    Tools/spm test
 
 # Render the popover UI to a PNG and open it (headless preview, no menu bar needed).
 # Pass a store to render that state instead of the demo one: just preview my/data.json
@@ -90,9 +96,9 @@ preview store="":
     set -euo pipefail
     out="$(mktemp -d)/pomodoro-panel.png"
     if [ -n "{{store}}" ]; then
-        swift run {{exe}} --preview "$out" --store "{{store}}"
+        Tools/spm run {{exe}} --preview "$out" --store "{{store}}"
     else
-        swift run {{exe}} --preview "$out"
+        Tools/spm run {{exe}} --preview "$out"
     fi
     open "$out"
 

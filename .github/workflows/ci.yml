@@ -26,13 +26,16 @@ jobs:
           swift --version
           xcodebuild -version
 
+      # Through Tools/spm, like every other build of this package: it names the
+      # SDK to the link step. The tests do not care, but a second set of flags
+      # here would be a second build that nothing else ever makes.
       - name: Build
-        run: swift build
+        run: Tools/spm build
 
       # Runners select a full Xcode by default, so the test framework is present
       # without the DEVELOPER_DIR dance `just test` does for local CLT setups.
       - name: Test
-        run: swift test
+        run: Tools/spm test
 
   bundle:
     name: App bundle

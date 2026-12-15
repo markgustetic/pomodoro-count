@@ -88,12 +88,18 @@ status item title) plus posted CGEvents for input. The bundled
 ## Recipe
 
 ```bash
-swift build
+Tools/spm build                         # never a bare `swift build` — see below
 .build/debug/PomodoroCount --seed-store "$SCRATCH/data.json"
 nohup .build/debug/PomodoroCount --store "$SCRATCH/data.json" --reorder-window \
   > /dev/null 2> "$SCRATCH/app.log" &   # stderr catches NSLog instrumentation
 swift drive.swift <pid> tree            # see what's there
 ```
+
+**`Tools/spm build`, not `swift build`.** On Swift 6.4 a bare build is stamped
+`sdk 14.0` and macOS runs it as a macOS 14 app: its panel never resizes after
+the first opening and its controls have different metrics. Anything measured on
+such a build is a measurement of a different app (AGENTS.md, "Compile through
+`Tools/spm`").
 
 Commands: `tree` (roles/titles/values/frames), `open`, `button <name>`,
 `openclick <name>`, `rows`, `drag <A> <B>` (slow, samples positions),
@@ -119,3 +125,4 @@ stderr give the event stream; remove them before committing.
 | Harness drag works → "panel drag works" | Harness success proves nothing. |
 | Reading the panel between two driver calls | It dismissed. Compound command. |
 | "no Settings button" → hunting for the button | The panel isn't up. ~8s warm-up after launch. |
+| `measuretabs` says a button is outside the panel | Believe it: the content is taller than the window and laid out centred, so both ends are clipped. A window whose height never changes between tabs is the SDK stamp — `Tools/spm`. |

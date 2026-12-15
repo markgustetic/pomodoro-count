@@ -26,7 +26,21 @@ while it runs. **CI runs only the XCUITest half** (`-only-testing:UITests`):
 GitHub's runner has no Accessibility permission, so the dynamics cases all fail
 there with an empty AX tree. Those four are a local gate, not a CI one.
 
-Single suite: `swift test --filter ReorderTests` (prefix `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` if the active toolchain is the Command Line Tools — `just test` does this dance for you).
+Single suite: `Tools/spm test --filter ReorderTests` (prefix `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` if the active toolchain is the Command Line Tools — `just test` does this dance for you).
+
+**Compile through `Tools/spm`, never a bare `swift build`/`run`/`test`.** It is
+`swift <subcommand>` plus the flags that name the SDK to the link step. Without
+them SwiftPM's default build system (Swift 6.4 on) stamps the binary's
+`LC_BUILD_VERSION` with `sdk 14.0` — the deployment target — and macOS reads
+that stamp to decide which AppKit and SwiftUI behaviours the app gets. Measured
+on macOS 27.2: an `sdk 14.0` build never resizes its panel after the first
+opening, so Settings is clipped at both ends with the tab picker out of reach;
+the same binary with only the stamp rewritten resizes on every tab. It also
+draws controls in the older style, so a bare build is a visibly different app
+from the bundle. `build-app.sh` refuses to bundle a binary whose stamp is not
+the SDK's version; every `just` recipe already goes through the wrapper. Check
+any binary with `otool -l <binary> | grep -A4 LC_BUILD_VERSION`. A panel whose
+height never changes between tabs is this until proven otherwise.
 
 Debug flags on the binary. They do **not** all compose, so the list is by flag
 rather than by bullet:

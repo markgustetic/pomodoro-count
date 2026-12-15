@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The panel follows its tabs again in a copy built with Swift 6.4.** Built
+  from source with the current toolchain, the app told macOS it had been built
+  for macOS 14, and on macOS 27 the system then left the panel at whatever
+  height it first opened at. Settings appeared with both ends cut off — the tab
+  picker above the top edge and Quit below the bottom one, so there was no way
+  back to Focus short of quitting — and History sat in a window too tall for
+  it. The build now records the SDK it was really built with, and refuses to
+  produce an app that doesn't.
 - **Dragging a row past the line between tasks and categories no longer
   reorders its neighbours.** A one-time task can't be dragged below a category,
   nor a category above a task — but the drag used to carry on as if it had

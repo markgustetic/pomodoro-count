@@ -16,8 +16,44 @@ SPARKLE_FEED_URL="https://github.com/markgustetic/pomodoro-count/releases/latest
 VERSION="$(tr -d '[:space:]' < VERSION)"
 
 echo "Building release binary…"
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/$EXE"
+# Through Tools/spm, never a bare `swift build`: it names the SDK to the link
+# step, which the check just below insists on.
+Tools/spm build -c release
+BIN="$(Tools/spm build -c release --show-bin-path)/$EXE"
+
+# The binary must say which SDK it was built with, or macOS runs it as an app
+# from the deployment target's year.
+#
+# `LC_BUILD_VERSION` carries two versions: `minos`, the oldest system the app
+# runs on, and `sdk`, the one it was built against. AppKit and SwiftUI read the
+# second to decide which behaviours an app gets — everything "linked on or
+# after" hangs off it. A link that is not told the SDK stamps `sdk` with the
+# deployment target instead, and the app is then a macOS 14 app as far as the
+# frameworks are concerned, whatever it was compiled against. `Tools/spm` has
+# how that happens; this is the check that it did not.
+#
+# What it cost, measured on macOS 27.2 on 2026-12-15: a build stamped `sdk 14.0`
+# opened its panel at the Focus tab's height and never resized it again.
+# Settings, 300pt taller, was laid out centred in that window with the tab
+# picker above its top edge and Quit below its bottom one — no way to another
+# tab but quitting. The same binary with only the stamp rewritten (`vtool
+# -set-build-version macos 14.0 27.3`) resized on every tab switch. A stamp of
+# 15.0 fails the same way; 26.0 and up are fine.
+#
+# Nothing about the failure points here — it compiles, links, signs and
+# launches — so it is caught where it is made. Compared with trailing `.0`s
+# dropped, since the SDK reports "26.0" where the load command may print "26".
+normalize_version() { sed -E 's/(\.0)+$//' <<<"$1"; }
+SDK_VERSION="$(normalize_version "$(xcrun --sdk macosx --show-sdk-version)")"
+STAMPED_SDK="$(normalize_version "$(otool -l "$BIN" \
+    | awk '/LC_BUILD_VERSION/ { found = 1 } found && $1 == "sdk" { print $2; exit }')")"
+if [ "$STAMPED_SDK" != "$SDK_VERSION" ]; then
+    echo "error: $EXE is stamped as built with the macOS ${STAMPED_SDK:-?} SDK, but this is the $SDK_VERSION SDK." >&2
+    echo "macOS picks an app's AppKit and SwiftUI behaviour from that stamp, so this build" >&2
+    echo "would run as an app from an older system — on macOS 27 its panel stops resizing." >&2
+    echo "The link step was not told the SDK; see Tools/spm." >&2
+    exit 1
+fi
 
 # App icon: generate Resources/AppIcon.icns once if it's missing (best-effort).
 if [ ! -f Resources/AppIcon.icns ]; then

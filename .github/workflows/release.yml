@@ -103,7 +103,7 @@ jobs:
           echo "Releasing $version"
 
       - name: Run tests before releasing
-        run: swift test
+        run: Tools/spm test
 
       - name: Import the signing certificate
         id: signing

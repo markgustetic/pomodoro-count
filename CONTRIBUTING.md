@@ -104,6 +104,7 @@ Match the surrounding code. Some conventions worth knowing:
 | `Tests/PomodoroCountTests/` | The test suite |
 | `Tools/make-icon.swift` | Draws the app icon (`Resources/AppIcon.icns`) |
 | `build-app.sh` | Compiles, assembles and signs the `.app` bundle |
+| `Tools/spm` | `swift build`/`run`/`test` with the SDK named to the linker — use it instead of calling `swift` directly |
 | `packaging/homebrew/`, `packaging/sparkle/`, `packaging/signing/` | Cask template, updater keys, Developer ID setup |
 
 Not every file is listed. The pattern worth knowing is that decision logic gets
@@ -125,12 +126,14 @@ long enough to hit the scroller's height cap — seed a store, edit the JSON, an
 render against it:
 
 ```bash
-swift run PomodoroCount --seed-store /tmp/s.json   # known categories, then exit
-just preview /tmp/s.json                           # render it after editing
+Tools/spm run PomodoroCount --seed-store /tmp/s.json   # known categories, then exit
+just preview /tmp/s.json                               # render it after editing
 ```
 
-The seed step calls `swift run` directly because `--seed-store` writes and
-exits; `just dev /tmp/s.json` then runs the app itself against that store. Bare
+The seed step has no recipe of its own because `--seed-store` writes and
+exits; it goes through `Tools/spm` rather than a bare `swift run` so it shares
+one build with everything else (the wrapper's header says what it adds, and
+why a bare build is a different app); `just dev /tmp/s.json` then runs the app itself against that store. Bare
 `just dev` uses a scratch store under `.build/dev-store`, never your real
 history — the installed app is usually running on that file, and two processes
 saving one `data.json` overwrite each other. A
