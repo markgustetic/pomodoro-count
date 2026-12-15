@@ -302,16 +302,23 @@ that one fact:
 - `finishProject` is **refused while a focus session aimed at the project is
   in flight**, running or paused (`canFinishProject`): the session's record
   resolves its target when it ends, a gone name resolves to the bucket, and
-  the card would be one short for good. In its one assignment to `settings`
-  it also **re-aims a target it takes with it** — `CategoryAdvance.topUnmet`
-  over the remaining rows with auto-advance on, else the bucket — and clears
-  the pin. A target name left behind reads as the bucket, and
-  `realignTarget()` only leaves a target that is *met*, so it stayed there
-  until midnight, or for good with auto-advance off. `removeCategory`
-  deliberately still leaves the name: finishing the project just worked on
-  is the common case, removing the current target is not, and changing
-  removal is a decision of its own. The two differing is not an
-  inconsistency to tidy away.
+  the card would be one short for good.
+- **A row that leaves the list takes the session target with it, and the
+  target must be moved in the same assignment** — `retarget(_:after:)`,
+  shared by `removeCategory` and `finishProject`. A target name left behind
+  reads as the bucket, which looked harmless: but `realignTarget()` only
+  leaves a target that is *met*, and the bucket's goal is usually 0, so it
+  stayed there until midnight, or for good with auto-advance off, and adding
+  the name back silently made it the target again. With nothing in flight it
+  aims at `CategoryAdvance.topUnmet` over the remaining rows (auto-advance
+  on) or the bucket (off), clears the pin and stamps today. With a focus
+  session in flight — only removal gets there — it aims at the bucket and
+  **clears `targetAimedOn`**: that session's pomodoro still lands in the
+  bucket, as it always has, rather than crediting whichever category ranks
+  next, and the unstamped target makes the realign that follows the record
+  restart the plan at the top. `expireTasks()` is the one leaver that does
+  not call it, because a task only goes on a day change, where the
+  start-of-day rule re-aims anyway.
 - **Lifetime stats are never computed in `todayProgress`**, which runs on
   every model change; they are a pass over every record. `projectStats(now:)`
   runs when `ProjectList` draws — its own `View`, so History's hover state

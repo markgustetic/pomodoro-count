@@ -499,7 +499,11 @@ differences.
   stayed on the bucket until midnight, or for good with auto-advance off.
   `finishProject` now aims at `CategoryAdvance.topUnmet` over the remaining
   rows (auto-advance on) or the bucket (off), in its one assignment.
-  `removeCategory` is deliberately unchanged.
+  `removeCategory` had the same flaw and was first left alone as an existing
+  feature; the maintainer then asked for it to be fixed too, and the two now
+  share `retarget(_:after:)`. Removal can happen mid-session, which finishing
+  cannot: that session's pomodoro still goes to the bucket, and the plan
+  restarts at the top once it is recorded.
 - **Finish is disabled in the options popover while it holds an unsaved
   edit** (`ProjectDraft.isDirty`). Finish acts on the stored values, so an
   estimate typed and then Finish pressed was silently dropped.

@@ -368,6 +368,94 @@ import Foundation
         #expect(m.settings.targetPinned)
     }
 
+    // MARK: Where the target goes when its category is removed
+
+    /// A name left behind reads as the bucket, and the advance only leaves a
+    /// target whose goal is *met* — the bucket's is usually 0 — so the target
+    /// used to sit there until midnight. It goes where the start-of-day reset
+    /// would send it instead, and the next session lands there.
+    @Test func removingTheTargetAimsAtTheTopOfWhatRemains() {
+        let m = configured()
+        m.pickTarget(.named("Music"))
+        m.removeCategory(id: m.settings.categories[1].id)
+        #expect(m.sessionTarget == .named("Work"))
+        #expect(m.settings.sessionTargetName == "Work")
+        m.startWork()
+        m.forceCompleteForTesting()
+        #expect(m.records.last?.category == "Work")
+    }
+
+    @Test func removingTheTargetWithNoGoalLeftAnywhereAimsAtTheBucket() {
+        let m = configured()
+        m.settings.categories[0].dailyGoal = 0
+        m.pickTarget(.named("Music"))
+        m.removeCategory(id: m.settings.categories[1].id)
+        #expect(m.sessionTarget == .fallback)
+        #expect(m.settings.sessionTargetName == nil)
+    }
+
+    /// With the ranking switched off nothing chooses for the user, so the
+    /// bucket it is — but by name, not by a stale one that no longer resolves.
+    @Test func removingTheTargetWithAutoAdvanceOffAimsAtTheBucket() {
+        let m = configured()
+        m.settings.autoAdvanceTarget = false
+        m.pickTarget(.named("Music"))
+        m.removeCategory(id: m.settings.categories[1].id)
+        #expect(m.sessionTarget == .fallback)
+        #expect(m.settings.sessionTargetName == nil)
+    }
+
+    @Test func removingAnotherCategoryLeavesTheTargetAlone() {
+        let m = configured()
+        m.pickTarget(.named("Music"))
+        m.removeCategory(id: m.settings.categories[0].id)
+        #expect(m.sessionTarget == .named("Music"))
+    }
+
+    /// The stale name used to make this silent: add the name back a week
+    /// later and it was the target again without anyone picking it.
+    @Test func readdingARemovedTargetDoesNotMakeItTheTargetAgain() {
+        let m = configured()
+        m.settings.autoAdvanceTarget = false
+        m.pickTarget(.named("Music"))
+        m.removeCategory(id: m.settings.categories[1].id)
+        m.addCategory(name: "Music", dailyGoal: 1)
+        #expect(m.sessionTarget == .fallback)
+    }
+
+    /// The one case finishing a project never meets, because it is refused
+    /// there. The session in flight was started against the row that left, so
+    /// its pomodoro goes to the bucket, as it always has — not to whichever
+    /// category happens to rank next — and the plan restarts at the top only
+    /// once that record is in.
+    @Test func removingTheTargetMidSessionSendsThatSessionToTheBucketThenRestartsThePlan() {
+        let m = configured()
+        m.pickTarget(.named("Music"))
+        m.startWork()
+        m.removeCategory(id: m.settings.categories[1].id)
+        #expect(m.sessionTarget == .fallback)
+        #expect(m.settings.sessionTargetName == nil)
+        m.forceCompleteForTesting()
+        #expect(m.records.last?.category == nil)
+        #expect(m.sessionTarget == .named("Work"))
+    }
+
+    /// Paused is still in flight: the session is owed a record.
+    @Test func removingTheTargetOfAPausedSessionDoesNotHandItsRecordToTheNextCategory() {
+        let m = configured()
+        m.pickTarget(.named("Music"))
+        m.startWork()
+        m.pause()
+        #expect(m.phase == .work && !m.isRunning)
+        m.removeCategory(id: m.settings.categories[1].id)
+        #expect(m.sessionTarget == .fallback)
+        #expect(m.settings.sessionTargetName == nil)
+        m.resume()
+        m.forceCompleteForTesting()
+        #expect(m.records.last?.category == nil)
+        #expect(m.sessionTarget == .named("Work"))
+    }
+
     /// Two different promises, not a mode indicator: one says the ranking will
     /// move on when this is done, the other says it won't.
     @Test func theDescriptionSaysWhichPromiseIsInForce() {

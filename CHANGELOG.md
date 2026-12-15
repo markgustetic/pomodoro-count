@@ -34,6 +34,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Removing the category you're aimed at no longer strands the target.** It
+  used to fall to **General**, the catch-all bucket, and stay there until
+  midnight, so the next sessions were logged under it unless you picked
+  another row by hand.
+  The target now moves to the top category with a goal left. Remove a
+  category while a session aimed at it is running and that one pomodoro still
+  goes to General, then the target moves on.
+
 - **The panel follows its tabs again in a copy built with Swift 6.4.** Built
   from source with the current toolchain, the app told macOS it had been built
   for macOS 14, and on macOS 27 the system then left the panel at whatever

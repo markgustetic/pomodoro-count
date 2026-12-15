@@ -205,19 +205,67 @@ extension AppModel {
     /// Archives rather than deletes: the category leaves the list but its
     /// records keep their name, so History, totals and CSV are unchanged.
     ///
-    /// A pin does not survive its own category leaving. The `sessionTarget`
-    /// getter resolves a name no longer in the list to `.fallback`, so a pin
-    /// left standing would silently pin the bucket — a category the user never
-    /// asked to overshoot in.
+    /// One assignment to `settings`, so one write. If the row was the session
+    /// target, the target moves in that same assignment — see
+    /// `retarget(_:after:)`.
     func removeCategory(id: UUID) {
-        let leaving = settings.categories.first { $0.id == id }
-            .map { Category.normalized($0.name) }
+        guard let leaving = settings.categories.first(where: { $0.id == id })
+        else { return }
         var updated = settings
         updated.categories.removeAll { $0.id == id }
-        if let leaving, updated.sessionTargetName.map(Category.normalized) == leaving {
-            updated.targetPinned = false
-        }
+        retarget(&updated, after: leaving)
         settings = updated
+    }
+
+    /// Moves the session target off a row that is leaving the list, on the
+    /// caller's local copy so it rides in the caller's one write. Does nothing
+    /// unless `leaving` *is* the target. Shared by `removeCategory` and
+    /// `finishProject`, which leave the same hole.
+    ///
+    /// The hole: the `sessionTarget` getter resolves a name no longer in the
+    /// list to `.fallback`. Leaving the name behind therefore looked harmless
+    /// and was not. The Focus tab said "towards General" and Start logged
+    /// there, and `realignTarget()` never moved it on: the advance only leaves
+    /// a target whose goal is *met*, and the bucket's goal is usually 0. It
+    /// stayed until midnight or a hand pick, and for good with auto-advance
+    /// off. Adding the name back later silently made it the target again. And
+    /// a pin left standing would pin the bucket — a category the user never
+    /// asked to overshoot in — so the pin always goes.
+    ///
+    /// Nothing in flight: aim where the start-of-day reset would, at
+    /// `CategoryAdvance.topUnmet` over the rows that remain, else the bucket,
+    /// stamped today as `restartFromTopOfRanking` stamps. With auto-advance
+    /// off nothing chooses for the user, so the bucket — but by name.
+    ///
+    /// A focus session in flight, running or paused (only removal gets here;
+    /// `canFinishProject` refuses): that session was started against the row
+    /// that left, and its pomodoro goes to the bucket, as it always has.
+    /// Aiming at the next category now would hand it 25 minutes it was never
+    /// given. So aim at the bucket and *clear the day stamp*: an unstamped
+    /// target is one the app has not aimed today, which is exactly what
+    /// `realignTarget()` — run by the record that ends the session, after it
+    /// is appended — reads as "restart the plan at the top". A session that
+    /// is stopped instead leaves no record to trigger that; the restart then
+    /// waits for the next record, wake or launch.
+    func retarget(_ updated: inout Settings, after leaving: Category) {
+        guard updated.sessionTargetName.map(Category.normalized)
+                == Category.normalized(leaving.name)
+        else { return }
+        updated.targetPinned = false
+        guard phase != .work else {
+            updated.aim(at: .fallback)
+            updated.targetAimedOn = nil
+            return
+        }
+        // Today's rows as they will be: the leaving row filtered out by id,
+        // so it cannot hand the target back to itself.
+        let remaining = todayProgress.filter { $0.id != leaving.id.uuidString }
+        let next = settings.autoAdvanceTarget ? CategoryAdvance.topUnmet(in: remaining) : nil
+        updated.aim(at: next ?? .fallback)
+        // The wall clock, not a caller's `now`: `todayProgress`, which just
+        // chose this target, reads wall-clock "today", and `pickTarget` and
+        // `restartFromTopOfRanking` stamp the same way.
+        updated.targetAimedOn = Date()
     }
 
     /// Moves one category to a destination index.

@@ -48,12 +48,13 @@ extension AppModel {
     /// the name stays on them, which is how History keeps a finished task —
     /// the same archiving `removeCategory` does. If the session target was
     /// one of the leavers its pin goes with it, again as `removeCategory`
-    /// does; the target *name* is left alone, exactly as `removeCategory`
-    /// leaves it: with auto-advance on, `realignTarget()` runs next and the
-    /// earlier-day stamp restarts the plan at the top of the ranking; with it
-    /// off, the name no longer resolves and the target reads as the bucket
-    /// until the user picks again — the same state removing a category by
-    /// hand leaves.
+    /// does. The target *name* is left alone, which `removeCategory` no
+    /// longer does and this still can: a task expires only once its day is
+    /// over, so with auto-advance on `realignTarget()` runs next and the
+    /// earlier-day stamp restarts the plan at the top of the ranking — the
+    /// re-aim a hand removal has to do for itself. With it off, the name no
+    /// longer resolves and the target reads as the bucket until the user
+    /// picks again, which is where a hand removal puts it too.
     ///
     /// Idempotent and cheap, so it is called on every `handleDayChange` and
     /// from `load()` — the latter for models built without a launch (tests,

@@ -115,25 +115,13 @@ extension AppModel {
     /// and changes nothing when `canFinishProject` says no.
     ///
     /// One assignment to `settings`, so one write. The row leaves as
-    /// `removeCategory` removes one — its records keep their name, and a pin
-    /// on it is cleared, because a pin left on a name that no longer resolves
-    /// would silently pin the bucket.
-    ///
-    /// Unlike removal, a finish that takes the session target with it moves
-    /// the target, in that same assignment. Finishing the project just worked
-    /// on is the normal case, and a target name left behind read as the
-    /// bucket: the Focus tab said "towards General", Start logged there, and
-    /// `realignTarget()` never moved it — it only leaves a target whose goal
-    /// is *met*, and the bucket's goal is usually 0 — until midnight or a
-    /// hand pick, and never with auto-advance off. The stale name also made a
-    /// later reopen silently the target again. So: with auto-advance on, aim
-    /// where the start-of-day reset would, at `CategoryAdvance.topUnmet` over
-    /// the rows that remain, else the bucket, stamped today as
-    /// `restartFromTopOfRanking` stamps; with it off, the bucket, by name.
-    /// No running-session check: `canFinishProject` already refused one aimed
-    /// here. `removeCategory` keeps the old behaviour on purpose — changing
-    /// an existing feature is its own decision — so the two differing is not
-    /// an inconsistency to tidy away by deleting this.
+    /// `removeCategory` removes one — its records keep their name — and a
+    /// target it takes with it moves in that same assignment, by the rule the
+    /// two share (`retarget(_:after:)`). Finishing the project just worked on
+    /// is the normal case, so without that the default experience was a
+    /// Focus tab saying "towards General" and a Start that logged there.
+    /// The rule's in-flight branch is never reached from here:
+    /// `canFinishProject` already refused a session aimed at this row.
     @discardableResult
     func finishProject(id: UUID, now: Date = Date()) -> Bool {
         guard canFinishProject(id: id),
@@ -146,18 +134,7 @@ extension AppModel {
             estimateHours: category.project?.estimateHours,
             dailyGoal: category.dailyGoal,
             finishedOn: now))
-        if updated.sessionTargetName.map(Category.normalized) == Category.normalized(category.name) {
-            updated.targetPinned = false
-            // Today's rows as they will be: the leaving row filtered out by
-            // id, so it cannot hand the target back to itself.
-            let remaining = todayProgress.filter { $0.id != category.id.uuidString }
-            let next = settings.autoAdvanceTarget ? CategoryAdvance.topUnmet(in: remaining) : nil
-            updated.aim(at: next ?? .fallback)
-            // The wall clock, not `now`: `todayProgress`, which just chose this
-            // target, reads wall-clock "today", and `pickTarget` and
-            // `restartFromTopOfRanking` stamp the same way. Don't "fix" to `now`.
-            updated.targetAimedOn = Date()
-        }
+        retarget(&updated, after: category)
         settings = updated
         return true
     }
