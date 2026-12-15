@@ -178,6 +178,38 @@ import Foundation
         #expect(s.outlook == .projected(at(1, 5, hour: 0, year: 2027)))
     }
 
+    /// 450 minutes in a week is 64.3 a day; 150 left is 2.33 days, which
+    /// must name the 18th, not the 17th — a day the work could not be done by.
+    @Test func aProjectedFinishRoundsUpToAWholeDay() {
+        let s = stats([rec(at(12, 15), minutes: 450)], estimate: 10)
+        #expect(s.outlook == .projected(at(12, 18, hour: 0)))
+    }
+
+    /// 3 minutes in the last 28 days is 0.75 a week, shown as 1. 56 minutes
+    /// left at 0.75 is 523 days; at the rounded 1 it would be 392.
+    @Test func theFinishIsProjectedFromTheUnroundedPace() {
+        let s = stats([rec(at(10, 1), minutes: 1), rec(at(12, 15), minutes: 3)], estimate: 1)
+        #expect(s.paceMinutesPerWeek == 1)
+        #expect(s.outlook == .projected(cal.date(byAdding: .day, value: 523,
+                                                 to: at(12, 15, hour: 0))!))
+    }
+
+    /// 9999 hours at a minute a week would be "around Dec 30, 13524".
+    @Test func aFinishCenturiesAwayIsFarOff() {
+        let s = stats([rec(at(12, 15), minutes: 1)], estimate: 9999)
+        #expect(s.outlook == .farOff)
+    }
+
+    /// 420 minutes this week is 60 a day. Fifteen December 2026 to 2031 is
+    /// 1826 days (2028 is a leap year): 1833 hours leaves exactly that many
+    /// days of work, 1834 one more.
+    @Test func fiveYearsIsTheEdgeOfAProjection() {
+        let inside = stats([rec(at(12, 15), minutes: 420)], estimate: 1833)
+        #expect(inside.outlook == .projected(at(12, 15, hour: 0, year: 2031)))
+        let outside = stats([rec(at(12, 15), minutes: 420)], estimate: 1834)
+        #expect(outside.outlook == .farOff)
+    }
+
     @Test func workLeftAndNoneOfItRecentIsStalled() {
         let s = stats([rec(at(10, 1))], estimate: 10)
         #expect(s.paceMinutesPerWeek == 0)

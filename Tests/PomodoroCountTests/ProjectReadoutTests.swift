@@ -90,6 +90,9 @@ import Foundation
         s.outlook = .projected(at(12, 29))
         #expect(ProjectReadout.outlook(s, relativeTo: now, calendar: cal)
                 == "At this pace: around Dec 29")
+        s.outlook = .farOff
+        #expect(ProjectReadout.outlook(s, relativeTo: now, calendar: cal)
+                == "At this pace: more than 5 years away")
         s.outlook = .stalled
         #expect(ProjectReadout.outlook(s, relativeTo: now, calendar: cal) == "No recent work")
         s.outlook = .reached(overMinutes: 0)

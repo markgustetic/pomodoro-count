@@ -14,6 +14,9 @@ enum Outlook: Equatable {
     case noEstimate
     /// Work left, and a pace to divide it by.
     case projected(Date)
+    /// Work left, a pace, and a finish more than `ProjectStats.farOffYears`
+    /// away — too far for a date to mean anything.
+    case farOff
     /// An estimate, work left, and none of it recent.
     case stalled
     /// At or past the estimate. Zero means exactly met.
@@ -52,6 +55,12 @@ struct ProjectStats: Equatable {
     /// Half a year of weekly bars. Past that, 26 capsules in a ~250pt card
     /// are already under 8pt each, and older weeks say little about now.
     static let maxWeeks = 26
+
+    /// How far ahead a projected finish is still worth naming as a date.
+    /// Past five years the date is noise — a few slow weeks move it by years —
+    /// and a 9999-hour estimate at a minute a week would otherwise name a day
+    /// in the year 13524. Comfortably inside `Calendar`'s range either way.
+    static let farOffYears = 5
 
     /// One project to compute for.
     struct Request {
@@ -163,8 +172,11 @@ struct ProjectStats: Equatable {
         let age = (calendar.dateComponents([.day], from: first, to: today).day ?? 0) + 1
         let window = min(28, max(7, age))
         let recent = minutes(in: days, last: window, endingOn: today, calendar: calendar)
-        let pace = Int((Double(recent) * 7 / Double(window)).rounded())
-        s.paceMinutesPerWeek = pace
+        // The whole minutes are for showing; the projection divides by the
+        // true figure. Dividing by the rounded one turned 0.6 a week into 1
+        // and named a finish years too early.
+        let pace = Double(recent) * 7 / Double(window)
+        s.paceMinutesPerWeek = Int(pace.rounded())
 
         if let estimateHours {
             let target = estimateHours * 60
@@ -174,10 +186,18 @@ struct ProjectStats: Equatable {
                 s.outlook = .stalled
             } else {
                 // Rounded up to a whole day: "around the 14th" should not
-                // name a day the work could not be done by.
-                let daysLeft = Int((Double(target - s.minutes) / Double(pace) * 7).rounded(.up))
-                s.outlook = calendar.date(byAdding: .day, value: daysLeft, to: today)
-                    .map(Outlook.projected) ?? .stalled
+                // name a day the work could not be done by. Compared as a
+                // Double before it becomes an Int, so a tiny pace against a
+                // huge estimate cannot overflow on its way to `.farOff`.
+                let daysLeft = (Double(target - s.minutes) / pace * 7).rounded(.up)
+                let limit = calendar.date(byAdding: .year, value: farOffYears, to: today)
+                    .flatMap { calendar.dateComponents([.day], from: today, to: $0).day }
+                if let limit, daysLeft > Double(limit) {
+                    s.outlook = .farOff
+                } else {
+                    s.outlook = calendar.date(byAdding: .day, value: Int(daysLeft), to: today)
+                        .map(Outlook.projected) ?? .stalled
+                }
             }
         }
         return s

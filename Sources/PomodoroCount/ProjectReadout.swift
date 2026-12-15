@@ -60,6 +60,8 @@ enum ProjectReadout {
             return nil
         case .projected(let date):
             return "At this pace: around \(day(date, relativeTo: now, calendar: calendar))"
+        case .farOff:
+            return "At this pace: more than \(ProjectStats.farOffYears) years away"
         case .stalled:
             return "No recent work"
         case .reached(let over):
