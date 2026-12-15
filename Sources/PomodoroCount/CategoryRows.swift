@@ -47,6 +47,12 @@ struct CategoryRows: View {
                                         // that is left alone.
                                         onRemove: row.isTask
                                             ? { UUID(uuidString: row.id).map { model.removeCategory(id: $0) } }
+                                            : nil,
+                                        // A closure, so the pass over the
+                                        // records happens when the popover
+                                        // opens, not for every row here.
+                                        lifetime: row.isProject
+                                            ? { model.lifetimeLine(forRowID: row.id) }
                                             : nil)
                         }
                     }
@@ -79,6 +85,10 @@ struct CategoryRow: View {
     /// because it ends up inside the count popover — its own window, where
     /// `@EnvironmentObject` does not reliably reach.
     var onRemove: (() -> Void)? = nil
+    /// Present for a project only. A closure, so the total is worked out
+    /// when the popover opens rather than for every row on every change —
+    /// see `AppModel.lifetimeLine(forRowID:now:)`.
+    var lifetime: (() -> String?)? = nil
 
     @Environment(\.palette) private var palette
     @State private var hover = false
@@ -260,7 +270,8 @@ struct CategoryRow: View {
             CategoryCountPopover(progress: progress, onAdd: onAdd, onSubtract: onSubtract,
                                  // Close first: the row this popover hangs off
                                  // is about to be removed from under it.
-                                 onRemove: onRemove.map { remove in { showingCounter = false; remove() } })
+                                 onRemove: onRemove.map { remove in { showingCounter = false; remove() } },
+                                 lifetime: lifetime?())
                 .themed(palette)
         }
     }
@@ -315,53 +326,69 @@ struct CategoryCountPopover: View {
     /// which is removed from Settings behind a confirmation — a task is
     /// today's scratch note, and a mis-click costs a two-field form.
     var onRemove: (() -> Void)? = nil
+    /// A project's lifetime total, e.g. "31.5 h of 80 h". nil for anything
+    /// that isn't a project. A string, not the model: this is popover
+    /// content.
+    var lifetime: String? = nil
 
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 10) {
-            // SoftIconButtonStyle, not a borderless style: it branches on
-            // `ControlState`, so `.disabled` at zero actually looks dead. A
-            // hand-rolled style here is how the dimming bug got in last time.
-            Button(action: onSubtract) {
-                Image(systemName: "minus")
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                // SoftIconButtonStyle, not a borderless style: it branches on
+                // `ControlState`, so `.disabled` at zero actually looks dead. A
+                // hand-rolled style here is how the dimming bug got in last time.
+                Button(action: onSubtract) {
+                    Image(systemName: "minus")
+                }
+                .buttonStyle(SoftIconButtonStyle(width: 34, height: 30))
+                .disabled(progress.done == 0)
+                .help("Take one back from \(progress.name)")
+                // Not just "Remove one pomodoro": the row beside this popover is
+                // what makes the bare version unambiguous for a sighted user, and
+                // that reasoning doesn't survive VoiceOver moving focus into a
+                // separate popover window where the row is no longer what's read.
+                .accessibilityLabel("Remove one pomodoro from \(progress.name)")
+
+                Text(progress.countText)
+                    .font(.system(.title3, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(progress.isMet ? palette.accent : palette.text)
+                    // A minimum, not a fixed width: `done` can climb past `goal`
+                    // (a category logged 100 times against a goal of 20 still
+                    // reads "100/20"), and a fixed width would clip it. 48pt just
+                    // keeps the strip from jumping in place between one and two
+                    // digits at the common single-digit boundary.
+                    .frame(minWidth: 48)
+                    .accessibilityLabel(progress.accessibilityValue)
+
+                Button(action: onAdd) {
+                    Image(systemName: "plus")
+                }
+                .buttonStyle(SoftIconButtonStyle(width: 34, height: 30))
+                .help("Log one pomodoro to \(progress.name)")
+                .accessibilityLabel("Add one pomodoro to \(progress.name)")
+
+                if let onRemove {
+                    Button("Remove task", action: onRemove)
+                        // The editor's remove control uses the same emphasis:
+                        // quiet until hovered, then warns.
+                        .buttonStyle(HoverTextButtonStyle(emphasis: .destructive))
+                        .font(.caption)
+                        .help("Remove — its pomodoros stay in your history")
+                        .accessibilityLabel("Remove task \(progress.name)")
+                }
             }
-            .buttonStyle(SoftIconButtonStyle(width: 34, height: 30))
-            .disabled(progress.done == 0)
-            .help("Take one back from \(progress.name)")
-            // Not just "Remove one pomodoro": the row beside this popover is
-            // what makes the bare version unambiguous for a sighted user, and
-            // that reasoning doesn't survive VoiceOver moving focus into a
-            // separate popover window where the row is no longer what's read.
-            .accessibilityLabel("Remove one pomodoro from \(progress.name)")
 
-            Text(progress.countText)
-                .font(.system(.title3, design: .rounded).weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(progress.isMet ? palette.accent : palette.text)
-                // A minimum, not a fixed width: `done` can climb past `goal`
-                // (a category logged 100 times against a goal of 20 still
-                // reads "100/20"), and a fixed width would clip it. 48pt just
-                // keeps the strip from jumping in place between one and two
-                // digits at the common single-digit boundary.
-                .frame(minWidth: 48)
-                .accessibilityLabel(progress.accessibilityValue)
-
-            Button(action: onAdd) {
-                Image(systemName: "plus")
-            }
-            .buttonStyle(SoftIconButtonStyle(width: 34, height: 30))
-            .help("Log one pomodoro to \(progress.name)")
-            .accessibilityLabel("Add one pomodoro to \(progress.name)")
-
-            if let onRemove {
-                Button("Remove task", action: onRemove)
-                    // The editor's remove control uses the same emphasis:
-                    // quiet until hovered, then warns.
-                    .buttonStyle(HoverTextButtonStyle(emphasis: .destructive))
-                    .font(.caption)
-                    .help("Remove — its pomodoros stay in your history")
-                    .accessibilityLabel("Remove task \(progress.name)")
+            if let lifetime {
+                // Under the counter, not beside it: the strip is today's
+                // count and this is everything-so-far, and reading them on
+                // one line invites adding them together.
+                Text(lifetime)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(palette.textDim)
+                    .accessibilityLabel("Lifetime: \(lifetime)")
             }
         }
         .padding(.horizontal, 12)

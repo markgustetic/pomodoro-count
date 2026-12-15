@@ -191,4 +191,46 @@ import Foundation
                                         isFallback: false, isTarget: false, isProject: true)
         #expect(goalless.accessibilityValue == "3 pomodoros, project")
     }
+
+    // MARK: Stats
+
+    @Test func hasProjectsOnlyOnceThereIsOne() {
+        let (m, _) = makeCategorised()
+        #expect(!m.hasProjects)
+        m.setProject(id: m.settings.categories[0].id, ProjectInfo())
+        #expect(m.hasProjects)
+    }
+
+    @Test func projectStatsCoversEveryLiveProjectAndNothingElse() {
+        let (m, _) = makeCategorised()
+        m.setProject(id: m.settings.categories[0].id, ProjectInfo())
+        m.records = [Record(at: Date(), source: "manual", category: "Work", minutes: 30),
+                     Record(at: Date(), source: "manual", category: "Music", minutes: 30)]
+        let stats = m.projectStats()
+        #expect(Array(stats.keys) == ["work"])
+        #expect(stats["work"]?.minutes == 30)
+    }
+
+    /// Old records are priced at the Focus setting as it is now.
+    @Test func recordsWithNoLengthArePricedAtTheCurrentFocusLength() {
+        let (m, _) = makeCategorised()
+        m.setProject(id: m.settings.categories[0].id, ProjectInfo())
+        m.records = [Record(at: Date(), source: "manual", category: "Work")]
+        m.settings.workMinutes = 25
+        #expect(m.projectStats()["work"]?.minutes == 25)
+        m.settings.workMinutes = 50
+        #expect(m.projectStats()["work"]?.minutes == 50)
+    }
+
+    @Test func theLifetimeLineIsForProjectsOnly() {
+        let (m, _) = makeCategorised()
+        let work = m.settings.categories[0]
+        let music = m.settings.categories[1]
+        m.setProject(id: work.id, ProjectInfo(estimateHours: 80))
+        m.records = Array(repeating: Record(at: Date(), source: "manual",
+                                            category: "Work", minutes: 90), count: 3)
+        #expect(m.lifetimeLine(forRowID: work.id.uuidString) == "4.5 h of 80 h")
+        #expect(m.lifetimeLine(forRowID: music.id.uuidString) == nil)
+        #expect(m.lifetimeLine(forRowID: "fallback") == nil)
+    }
 }
