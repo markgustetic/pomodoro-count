@@ -21,11 +21,11 @@ import Foundation
     /// there is is version 1 — so version 2 is the first fixed name that can
     /// exist, and nothing above this build's own version is one it understands.
     @Test(arguments: [
-        (1, [String]()),
-        (2, ["data-v2-backup.json"]),
-        (3, ["data-v2-backup.json", "data-v3-backup.json"]),
+        (1, [Int]()),
+        (2, [2]),
+        (3, [2, 3]),
     ])
-    func olderBuildsCanOnlyHaveLeftVersionsFromTwoUpToThisOne(current: Int, expected: [String]) {
-        #expect(StoreBackup.fixedNamesOlderBuildsMayHaveLeft(current: current) == expected)
+    func olderBuildsCanOnlyHaveLeftVersionsFromTwoUpToThisOne(current: Int, expected: [Int]) {
+        #expect(StoreBackup.versionsOlderBuildsMayHaveBackedUp(current: current) == expected)
     }
 }

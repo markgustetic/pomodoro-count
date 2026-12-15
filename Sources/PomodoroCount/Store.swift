@@ -15,7 +15,7 @@ extension AppModel {
     /// saves in its own format, without them, and a record's length cannot be
     /// worked out again afterwards. Seeing a newer version makes that build
     /// copy the file aside first (see `load()`), which is the whole purpose
-    /// of the number. That copy has a fixed name the next downgrade writes
+    /// of the number. An older build's copy has a fixed name the next downgrade writes
     /// over, which is why this build moves it aside when it finds one.
     nonisolated static let currentSchemaVersion = 2
 
@@ -89,6 +89,10 @@ extension AppModel {
             // move it out of the way of that save; if even that fails the
             // rescue stays owed, and `save()` will not write until it is paid.
             NSLog("data.json exists but could not be read: \(error)")
+            // Still an existing store, and the one that ends in a fresh save
+            // an older build will back up over its earlier copy. Renaming that
+            // copy needs no read access to data.json either.
+            setAsideOlderBuildsBackups()
             unreadStoreNeedsRescue = !setAsideUnreadStore()
             return
         }
@@ -118,6 +122,10 @@ extension AppModel {
         // keep a copy first. Downgrading should never cost anyone their history.
         // Timestamped, not fixed: a fixed name is overwritten by the next
         // downgrade, taking the first one's copy with it (see `StoreBackup`).
+        // `load()` never saves, so a newer store opened launch after launch
+        // without a change gets one copy per launch until the first save.
+        // Accepted, as for the unreadable path: a copy too many is the safe
+        // side of the trade.
         if persisted.schemaVersion > Self.currentSchemaVersion {
             let backup = storeURL.deletingLastPathComponent()
                 .appendingPathComponent(StoreBackup.timestampedName(

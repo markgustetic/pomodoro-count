@@ -221,6 +221,35 @@ import Foundation
         #expect(try Data(contentsOf: url) == before, "setting a backup aside must not save the store")
     }
 
+    /// A store that cannot be read is still a store: the app starts empty and
+    /// its next save writes a fresh v2 file, which an older build will back up
+    /// over copy A just the same. A rename needs no read access to data.json.
+    /// `chmod 000` as in `PersistenceTests`; root reads through it.
+    @Test(.enabled(if: getuid() != 0))
+    func anOlderBuildsBackupIsMovedEvenWhenTheStoreCannotBeRead() throws {
+        let url = try storeURL(containing: "{\"schemaVersion\":2,\"records\":[],\"settings\":{}}")
+        let dir = url.deletingLastPathComponent()
+        let fixed = dir.appendingPathComponent("data-v2-backup.json")
+        let marker = Data("copy A, with the lengths".utf8)
+        try marker.write(to: fixed)
+        let fm = FileManager.default
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        defer {
+            // Whatever name the unread store ended up under, make it removable.
+            for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] {
+                try? fm.setAttributes([.posixPermissions: 0o644],
+                                      ofItemAtPath: dir.appendingPathComponent(name).path)
+            }
+        }
+
+        _ = AppModel(storeURL: url)
+
+        #expect(!fm.fileExists(atPath: fixed.path))
+        let moved = try timestampedBackups(version: 2, beside: url)
+        #expect(moved.count == 1)
+        #expect(try moved.first.map { try Data(contentsOf: $0) } == marker)
+    }
+
     /// Equal is not foreign: after the bump, a v2 file is this build's own,
     /// and loading it — lengths included — leaves nothing beside it.
     @Test(arguments: [1, 2])

@@ -34,9 +34,4 @@ enum StoreBackup {
         guard current >= 2 else { return [] }
         return Array(2...current)
     }
-
-    /// `versionsOlderBuildsMayHaveBackedUp` as the file names to look for.
-    static func fixedNamesOlderBuildsMayHaveLeft(current: Int) -> [String] {
-        versionsOlderBuildsMayHaveBackedUp(current: current).map(fixedName(schemaVersion:))
-    }
 }
