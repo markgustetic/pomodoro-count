@@ -31,6 +31,11 @@ enum HoursFormat {
         // On the rounded value, not the raw one: 99.98 hours rounds to 100.0
         // at one decimal, and testing the raw hours would print "100.0".
         if tenths >= 100 { return String(Int(hours.rounded())) }
+        // The decimal separator is "." in every locale, deliberately and for
+        // good: one short form — "31.5 h" — everywhere, independent of the
+        // machine's locale just as the CSV export is. `String(format:)` without a
+        // locale is what guarantees it; don't swap in a locale-aware
+        // formatter for this one call and leave the rest of the app on ".".
         // A whole number drops its ".0" — "3 h", not "3.0 h".
         return tenths == tenths.rounded() ? String(Int(tenths)) : String(format: "%.1f", tenths)
     }

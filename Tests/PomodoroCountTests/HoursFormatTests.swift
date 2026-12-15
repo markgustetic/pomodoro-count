@@ -16,6 +16,12 @@ import Testing
     }
 
     /// "3.0 h" is noise; "3 h" is the same fact.
+    /// Rounded to the nearest tenth, with "." whatever the locale.
+    @Test func tenthsRoundToTheNearest() {
+        #expect(HoursFormat.text(minutes: 63) == "1.1 h")
+        #expect(HoursFormat.text(minutes: 89) == "1.5 h")
+    }
+
     @Test func aWholeNumberOfHoursDropsTheDecimal() {
         #expect(HoursFormat.text(minutes: 60) == "1 h")
         #expect(HoursFormat.text(minutes: 180) == "3 h")

@@ -24,21 +24,35 @@ enum ProjectReadout {
             + " · \(stats.daysWorked) \(stats.daysWorked == 1 ? "day" : "days")"
     }
 
-    /// "1.7 h today · 6.5 h this week" — so the lifetime number has a recent
-    /// one beside it.
+    /// "1.7 h today · 6.5 h last 7 days" — so the lifetime number has a
+    /// recent one beside it. "last 7 days", not "this week": the figure is
+    /// rolling, and the trend bars on the same card are calendar weeks, so
+    /// "7 h this week" beside a last bar of "4 h" read as a contradiction.
     static func recent(_ stats: ProjectStats) -> String {
         "\(HoursFormat.text(minutes: stats.minutesToday)) today"
-            + " · \(HoursFormat.text(minutes: stats.minutesThisWeek)) this week"
+            + " · \(HoursFormat.text(minutes: stats.minutesThisWeek)) last 7 days"
     }
 
     /// "Started Nov 3" for a live project, "Nov 3 – Dec 12" for a finished
     /// one, "Not started" before the first pomodoro.
+    ///
+    /// A finished span that began and ended on one day is that one date —
+    /// "Dec 12 – Dec 12" says the same thing twice. When either end needs its
+    /// year, both carry one: "Nov 3, 2026 – Jan 4" reads as if Jan 4 were in
+    /// 2026 too.
     static func span(_ stats: ProjectStats, finishedOn: Date?,
                      relativeTo now: Date = Date(), calendar: Calendar = .current) -> String {
         guard let first = stats.firstDay else { return "Not started" }
-        let start = day(first, relativeTo: now, calendar: calendar)
-        guard let finishedOn else { return "Started \(start)" }
-        return "\(start) – \(day(finishedOn, relativeTo: now, calendar: calendar))"
+        guard let finishedOn else {
+            return "Started \(day(first, relativeTo: now, calendar: calendar))"
+        }
+        if calendar.isDate(first, inSameDayAs: finishedOn) {
+            return day(finishedOn, relativeTo: now, calendar: calendar)
+        }
+        let withYear = !isInYear(of: now, first, calendar)
+            || !isInYear(of: now, finishedOn, calendar)
+        return "\(day(first, withYear: withYear, calendar: calendar))"
+            + " – \(day(finishedOn, withYear: withYear, calendar: calendar))"
     }
 
     /// "5.2 h a week"; nil before any record.
@@ -85,9 +99,11 @@ enum ProjectReadout {
     }
 
     /// What VoiceOver reads for a card, as one sentence.
+    /// "31.5 hours of 80 hours, …" — the estimate spoken with its unit, so
+    /// the sentence does not end on a bare number and one reads "of 1 hour".
     static func accessibilityValue(_ stats: ProjectStats, estimateHours: Int?) -> String {
         HoursFormat.spoken(minutes: stats.minutes)
-            + (estimateHours.map { " of \($0)" } ?? "")
+            + (estimateHours.map { " of \(HoursFormat.spoken(minutes: $0 * 60))" } ?? "")
             + ", \(stats.pomodoros) \(stats.pomodoros == 1 ? "pomodoro" : "pomodoros")"
             + ", \(stats.daysWorked) \(stats.daysWorked == 1 ? "day" : "days") worked"
     }
@@ -98,18 +114,28 @@ enum ProjectReadout {
     static func trendSummary(_ weeks: [WeekStat]) -> String {
         guard let latest = weeks.last else { return "No work yet" }
         return "\(weeks.count) \(weeks.count == 1 ? "week" : "weeks"), "
-            + "\(HoursFormat.spoken(minutes: latest.minutes)) in the most recent"
+            + "\(HoursFormat.spoken(minutes: latest.minutes)) in the latest week"
     }
 
     /// "Nov 3", or "Nov 3, 2025" for a date outside `now`'s year: a card for
     /// a project finished two years ago must not read as last spring's.
     static func day(_ date: Date, relativeTo now: Date, calendar: Calendar) -> String {
+        day(date, withYear: !isInYear(of: now, date, calendar), calendar: calendar)
+    }
+
+    /// From a template, not a fixed format, so the order and abbreviations
+    /// are the locale's: "Dec 29" in English, "29. Dez." in German, where a
+    /// fixed "MMM d" gave "Dez. 29".
+    private static func day(_ date: Date, withYear: Bool, calendar: Calendar) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.locale = calendar.locale ?? .current
-        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-        formatter.dateFormat = sameYear ? "MMM d" : "MMM d, yyyy"
+        formatter.setLocalizedDateFormatFromTemplate(withYear ? "yMMMd" : "MMMd")
         return formatter.string(from: date)
+    }
+
+    private static func isInYear(of now: Date, _ date: Date, _ calendar: Calendar) -> Bool {
+        calendar.component(.year, from: date) == calendar.component(.year, from: now)
     }
 }

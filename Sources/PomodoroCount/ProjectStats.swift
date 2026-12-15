@@ -42,6 +42,9 @@ struct ProjectStats: Equatable {
     var minutesToday = 0
     /// Today and the six days before — the week `AppModel.weekCount` uses,
     /// so a card and the "This week" tile cannot mean two different weeks.
+    /// Worded "last 7 days" on the card (`ProjectReadout.recent`): the trend
+    /// bars beside it are calendar weeks, and "this week" next to a bar for
+    /// the calendar week read as two answers to one question.
     var minutesThisWeek = 0
     /// Oldest first, idle weeks included at zero so a stall is a visible gap.
     var weeks: [WeekStat] = []
@@ -101,6 +104,10 @@ struct ProjectStats: Equatable {
             counts[key, default: 0] += 1
         }
 
+        // Two requests with one normalized name cannot arrive through the
+        // app — a finished project's name is reserved — so there is no
+        // merging here. Should a hand-edited file produce them, the later
+        // request's stats are the ones kept.
         var result: [String: ProjectStats] = [:]
         for request in requests {
             let key = Category.normalized(request.name)

@@ -45,9 +45,11 @@ import Foundation
         #expect(ProjectReadout.counts(one) == "1 pomodoro · 1 day")
     }
 
-    @Test func recentNamesTodayAndTheWeek() {
-        #expect(ProjectReadout.recent(busy) == "1.7 h today · 6.5 h this week")
-        #expect(ProjectReadout.recent(ProjectStats()) == "0 min today · 0 min this week")
+    /// "last 7 days", not "this week": the figure is rolling, and the trend
+    /// bars beside it are calendar weeks.
+    @Test func recentNamesTodayAndTheLastSevenDays() {
+        #expect(ProjectReadout.recent(busy) == "1.7 h today · 6.5 h last 7 days")
+        #expect(ProjectReadout.recent(ProjectStats()) == "0 min today · 0 min last 7 days")
     }
 
     @Test func spanOfALiveProjectIsItsStart() {
@@ -58,6 +60,37 @@ import Foundation
     @Test func spanOfAFinishedProjectIsBothEnds() {
         #expect(ProjectReadout.span(busy, finishedOn: at(12, 12), relativeTo: now, calendar: cal)
                 == "Nov 3 – Dec 12")
+    }
+
+    /// One day is one date, not "Dec 12 – Dec 12".
+    @Test func aSpanOfOneDayIsOneDate() {
+        var s = busy
+        s.firstDay = at(12, 12)
+        #expect(ProjectReadout.span(s, finishedOn: at(12, 12).addingTimeInterval(15 * 3600),
+                                    relativeTo: now, calendar: cal)
+                == "Dec 12")
+    }
+
+    /// When either end needs its year both carry one; "Nov 3, 2026 – Jan 4"
+    /// reads as if the end were in the year named.
+    @Test func aSpanAcrossNewYearCarriesTheYearOnBothEnds() {
+        #expect(ProjectReadout.span(busy, finishedOn: at(1, 4, year: 2027),
+                                    relativeTo: at(1, 10, year: 2027), calendar: cal)
+                == "Nov 3, 2026 – Jan 4, 2027")
+        var late = busy
+        late.firstDay = at(12, 1)
+        #expect(ProjectReadout.span(late, finishedOn: at(1, 4, year: 2027),
+                                    relativeTo: now, calendar: cal)
+                == "Dec 1, 2026 – Jan 4, 2027")
+    }
+
+    /// Dates follow the calendar's locale: day before month in German.
+    @Test func datesFollowTheLocale() {
+        var de = cal
+        de.locale = Locale(identifier: "de_DE")
+        #expect(ProjectReadout.day(at(12, 29), relativeTo: now, calendar: de) == "29. Dez.")
+        #expect(ProjectReadout.day(at(2, 14, year: 2027), relativeTo: now, calendar: de)
+                == "14. Feb. 2027")
     }
 
     @Test func aProjectWithNoRecordsHasNotStarted() {
@@ -122,7 +155,9 @@ import Foundation
 
     @Test func voiceOverHearsTheCardAsOneSentence() {
         #expect(ProjectReadout.accessibilityValue(busy, estimateHours: 80)
-                == "31.5 hours of 80, 38 pomodoros, 14 days worked")
+                == "31.5 hours of 80 hours, 38 pomodoros, 14 days worked")
+        #expect(ProjectReadout.accessibilityValue(busy, estimateHours: 1)
+                == "31.5 hours of 1 hour, 38 pomodoros, 14 days worked")
         var one = ProjectStats()
         one.pomodoros = 1
         one.minutes = 50
@@ -134,9 +169,9 @@ import Foundation
     @Test func theTrendIsSummarisedForVoiceOver() {
         #expect(ProjectReadout.trendSummary([]) == "No work yet")
         #expect(ProjectReadout.trendSummary([WeekStat(start: at(12, 14), minutes: 390)])
-                == "1 week, 6.5 hours in the most recent")
+                == "1 week, 6.5 hours in the latest week")
         #expect(ProjectReadout.trendSummary([WeekStat(start: at(12, 7), minutes: 0),
                                              WeekStat(start: at(12, 14), minutes: 45)])
-                == "2 weeks, 45 minutes in the most recent")
+                == "2 weeks, 45 minutes in the latest week")
     }
 }
