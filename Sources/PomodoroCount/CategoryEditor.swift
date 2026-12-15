@@ -276,6 +276,7 @@ struct CategorySettingsRow: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.palette) private var palette
     @State private var confirmingRemoval = false
+    @State private var showingOptions = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -294,6 +295,12 @@ struct CategorySettingsRow: View {
                         .foregroundStyle(palette.textDim)
                         .help("Today only — disappears tomorrow")
                         .accessibilityLabel("Today only")
+                } else if category.isProject {
+                    Image(systemName: "flag")
+                        .font(.caption)
+                        .foregroundStyle(palette.textDim)
+                        .help("Project — tracks lifetime hours")
+                        .accessibilityLabel("Project")
                 } else {
                     Color.clear.accessibilityHidden(true)
                 }
@@ -317,6 +324,39 @@ struct CategorySettingsRow: View {
                     .font(.caption.monospacedDigit())
             }
             .accessibilityLabel("\(category.name) daily goal")
+
+            // A fixed slot on every row, empty for a task, for the reason the
+            // marker slot above is one: a control present on only some rows
+            // makes the name fields ragged.
+            Group {
+                if category.isTask {
+                    Color.clear.accessibilityHidden(true)
+                } else {
+                    Button {
+                        showingOptions = true
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    // `.action`, the quiet-at-rest style: it sits beside the
+                    // destructive remove control and must not compete with it.
+                    .buttonStyle(HoverTextButtonStyle())
+                    .help(category.isProject ? "Project options" : "Track as a project…")
+                    .accessibilityLabel("Project options for \(category.name)")
+                    .popover(isPresented: $showingOptions, arrowEdge: .bottom) {
+                        // Closures built here, not a lookup inside the
+                        // popover: `@EnvironmentObject` does not reliably
+                        // reach popover content, and it crashes when it
+                        // misses.
+                        ProjectOptionsPopover(
+                            name: category.name,
+                            project: category.project,
+                            isPresented: $showingOptions,
+                            apply: { _ = model.setProject(id: category.id, $0) })
+                        .themed(palette)
+                    }
+                }
+            }
+            .frame(width: 16, height: 16)
 
             Button {
                 confirmingRemoval = true

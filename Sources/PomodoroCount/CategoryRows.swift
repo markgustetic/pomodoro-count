@@ -110,6 +110,15 @@ struct CategoryRow: View {
                         .font(.caption)
                         .foregroundStyle(palette.textDim)
                         .accessibilityHidden(true)
+                } else if progress.isProject {
+                    // A flag for "this one keeps score". In `textDim` like
+                    // the sun, never the accent: the row already has an
+                    // accent outline when it is the target, and a second
+                    // accent mark would read as a second selection.
+                    Image(systemName: "flag")
+                        .font(.caption)
+                        .foregroundStyle(palette.textDim)
+                        .accessibilityHidden(true)
                 }
 
                 Text(progress.name)
@@ -182,7 +191,7 @@ struct CategoryRow: View {
     /// other row, and a control that does nothing needs to say so rather than
     /// look broken.
     private var selectHelp: String {
-        let suffix = progress.isTask ? " · Today only" : ""
+        let suffix = progress.isTask ? " · Today only" : (progress.isProject ? " · Project" : "")
         if clickReleasesPin {
             return "Pinned to \(progress.name) — click to follow the category order again" + suffix
         }

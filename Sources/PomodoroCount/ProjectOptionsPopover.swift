@@ -1,0 +1,94 @@
+import SwiftUI
+
+/// What a Settings row's "…" opens: whether the row is a project, and its
+/// estimate.
+///
+/// A popover for the reason every dialog in this panel is one — an alert or a
+/// sheet takes key status from the menu bar panel, which dismisses when it
+/// loses it. And closures rather than the model, because popover content is
+/// its own window where `@EnvironmentObject` does not reliably reach.
+///
+/// The toggle and the field are a **draft**. Nothing is written until Done:
+/// each mutation of `settings` is a save, and typing "120" would otherwise be
+/// three of them — and Esc should be able to mean "never mind".
+struct ProjectOptionsPopover: View {
+    let name: String
+    @Binding var isPresented: Bool
+    /// nil turns the row back into a category.
+    let apply: (ProjectInfo?) -> Void
+
+    @State private var tracking: Bool
+    @State private var estimateText: String
+    @Environment(\.palette) private var palette
+
+    init(name: String, project: ProjectInfo?, isPresented: Binding<Bool>,
+         apply: @escaping (ProjectInfo?) -> Void) {
+        self.name = name
+        self._isPresented = isPresented
+        self.apply = apply
+        _tracking = State(initialValue: project != nil)
+        _estimateText = State(initialValue: project?.estimateHours.map(String.init) ?? "")
+    }
+
+    private var estimate: ProjectEstimate { ProjectEstimate.parse(estimateText) }
+    private var canSave: Bool { !tracking || estimate != .invalid }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(name)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+
+            Toggle("Track as a project", isOn: $tracking)
+
+            if tracking {
+                TextField("Hours estimate (optional)", text: $estimateText)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(save)
+                    .accessibilityLabel("Estimate in hours, optional")
+
+                if estimate == .invalid {
+                    Text("Enter whole hours, 1 to 9999.")
+                        .font(.caption2)
+                        .foregroundStyle(palette.error)
+                }
+            }
+
+            // Says what converting does to the history, because that is the
+            // question the toggle raises: nothing is lost either way.
+            Text(tracking
+                 ? "Keeps lifetime hours under Projects in History. Pomodoros already logged here count."
+                 : "Tracked day by day, like any category. Its pomodoros stay in your history.")
+                .font(.caption2)
+                .foregroundStyle(palette.textDim)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel") { isPresented = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Done", action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canSave)
+            }
+        }
+        .padding(12)
+        .frame(width: 230)
+        // Paints its own background for the reason `AddCategoryForm` gives:
+        // `.themed(palette)` swaps the environment's `colorScheme` but cannot
+        // repaint the NSPopover's material, and Synthwave's look is one no
+        // system material carries. The `foregroundStyle` goes with it — the
+        // panel's ambient text colour does not survive the crossing into the
+        // popover's separate window.
+        .foregroundStyle(palette.text)
+        .background { if palette.paintsBackground { palette.background } }
+    }
+
+    private func save() {
+        // Return in the field reaches here whatever the button's state.
+        guard canSave else { return }
+        apply(tracking ? ProjectInfo(estimateHours: estimate.value) : nil)
+        isPresented = false
+    }
+}
