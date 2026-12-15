@@ -53,16 +53,26 @@ rather than by bullet:
 - `--seed-store <path>` — write a store with known categories and exit. Writes
   to its own argument, not to `--store`.
 - `--preview <png> [--hover] [--armed-break] [--theme Synthwave]
-  [--history-range Week|Month|Year] [--hover-graph <index>] [--store <path>]`
+  [--history-range Week|Month|Year] [--history-grouping Projects]
+  [--open-project <name>] [--hover-graph <index>] [--store <path>]`
   — render the whole panel headlessly and exit. The overrides are applied
   *after* the model is built, so each composes with `--store` as well as with
-  the built-in demo state.
+  the built-in demo state. `--open-project` expands one card in the Projects
+  view, live or finished; `--hover-graph` then also lights a week on that
+  card's trend — a *week* index, 0 = the first week the trend shows, not a
+  slot on its 26-slot grid. The demo state has no projects, so both need a
+  `--store` that does.
 - `--reorder-window` — hosts the panel UI in a plain window (see the harness
   rule below).
 
 **To preview a specific app state,** seed a store, hand-edit the JSON, and
 render it: `--seed-store s.json`, edit, then `--preview out.png --store s.json`.
-Without `--store` the render shows hardcoded demo categories, and several states
+For projects there is a shortcut between the two steps: `Tools/seed-projects.py
+s.json` rewrites a seeded store into two live projects (Alpha with an
+estimate, Bravo without) and a finished one, dated relative to today, with the
+target on Alpha because `--preview` never realigns. It replaces every record,
+so it refuses any store whose first two categories are not Alpha and Bravo —
+the `--seed-store` shape — rather than wipe a real `data.json`. Without `--store` the render shows hardcoded demo categories, and several states
 are unreachable that way — a pinned session target, an archived category, a
 category list long enough to exercise `PanelTabScroller`'s height cap. A
 `--store` path that does not exist is an error, never a silent fallback to the
@@ -155,6 +165,13 @@ that one fact:
   verified by hand. Headless verification recipe: drive the harness (or read
   the real panel's state) through the Accessibility API — element frames and
   `accessibilityValue`s — plus posted CGEvents.
+- **A hover card hangs off the whole card, never off the strip it
+  describes.** An overlay on a chart strip paints as part of the strip, and
+  the strip's later siblings paint over it. The strip only reports the
+  pointer, in a named coordinate space on the container; the container draws the
+  tooltip (`Sparkline.hoverReporter` has the full account,
+  `TrendTooltipHost` is the generic form a project card and a finished row
+  share, and it clamps the tooltip inside the card's padding, not its frame).
 
 ## Model and persistence
 
@@ -167,7 +184,13 @@ that one fact:
   menu bar label). Do not add `@Published` fast-tickers to `AppModel`.
 - One JSON file (`data.json`), schema-versioned. `Settings` decodes
   **field-by-field with defaults** so old files always load — new fields must
-  follow that pattern. A newer-schema file and an unreadable file are both
+  follow that pattern. A stored number that history or arithmetic depends on
+  is also **clamped on decode**, because only a hand-edited or damaged file
+  can get past the UI's limits: `workMinutes` is floored at 1 (it is stamped
+  into every record), and a project's estimate goes through the one rule
+  `ProjectInfo.clampedEstimate` — below 1 is none, above 9999 is 9999, since
+  hours are multiplied by 60 and `Int.max` traps — in both `ProjectInfo` and
+  `FinishedProject`. A newer-schema file and an unreadable file are both
   backed up before the next save can overwrite them; history must never be
   silently lost. "Unreadable" covers two failures: bytes that won't decode
   (copied aside), and a file that is there but whose *read* failed (moved
@@ -175,6 +198,22 @@ that one fact:
   install (`AppModel.isMissingFile`); `try?` on the read once made every
   failure look like one. If the move fails too, `unreadStoreNeedsRescue`
   stops `save()` writing until a later attempt succeeds.
+- **The schema is 2 because records carry `minutes`.** Every new field is
+  additive and a version-1 build *reads* a v2 file correctly — then saves it
+  in its own format, without the lengths, which cannot be worked out again.
+  The bump exists only to make that build copy the file aside first. Every
+  backup this build writes is **timestamped** (`StoreBackup.timestampedName`,
+  `data-v<N>-<unix seconds>-backup.json`; the unreadable path's
+  `data-unreadable-<seconds>-backup.json` likewise), because a fixed name
+  protects one downgrade and the second destroys it: shipped version-1 builds
+  write the fixed `data-v2-backup.json`, and the next round trip writes over
+  the first copy. This build cannot change what they write, so on every load
+  of an existing store — the unreadable path included — it renames any
+  `StoreBackup.fixedName` it finds (versions 2 through current) to a
+  timestamped name. The limit, stated: a copy is safe only once this build
+  has run after it was made; two downgrades with no run of this build between
+  them still lose the first. Never change `fixedName` — it is how this build
+  recognises what the old ones left.
 - Categories are keyed by **normalized name**, archived rather than deleted
   (records keep their labels; re-adding a name reunites it with its history).
   The fallback bucket always exists. Order is array order in
@@ -188,12 +227,31 @@ that one fact:
   clearing it and stamps the record with that, clamped to now; the cup stamps
   the press. Anything that reports on a just-finished session must not assume
   it counts toward today — the completion banner branches on exactly that.
+- **A record carries its own `minutes`**, and that is the only source of
+  hours. Three writers: a session that runs out stores the length it
+  *started* with (`sessionMinutes`, captured in `startWork()`, so a Focus edit
+  mid-session changes the next session, not this record); the cup stores the
+  time actually worked (`SessionLength.worked`, never under 1 — it still
+  counts one pomodoro); every `logExternal` — button, ±, hotkey, URL — stores
+  `settings.workMinutes` at that moment. Records from before 1.7 hold nil and
+  are priced at the *current* Focus setting wherever hours are shown
+  (`fallbackMinutes`), never back-filled: a stamped guess is
+  indistinguishable from a measurement. The CSV leaves that cell empty for
+  the same reason.
 - **A timer firing is not evidence its hour has arrived** — the same sleeping
   Mac again. The end-of-day reminder keeps its fire date in `nudgeDue` and
   `settleNudge(now:)` compares it with the clock, from the timer *and* from
   every wake: due earlier today delivers late, due on an earlier day is
   dropped (`NudgeDue`). Anything else scheduled by wall-clock hour should take
   the same shape rather than trusting the callback.
+- **A day is not 24 hours and a week is not seven of them** — ask the calendar
+  for unit boundaries, never add days to one. Where DST skips midnight on the
+  day a week begins (America/Santiago, Sunday 6 Sep 2026), that day starts at
+  01:00. `ProjectStats` once stepped its weeks by adding a week to that start,
+  which stayed at 01:00 while every later week's key was 00:00, so every
+  later bar read zero; it now steps through `dateInterval(of: .weekOfYear, …)`, and snaps
+  each "last N days" window's start to `startOfDay` for the same reason.
+  Anything bucketed or scheduled by calendar unit should take that shape.
 - Every record-appending path also calls `realignTarget()` — append first, so
   the record credits the target it ran against, then realign. It holds two
   automatic triggers: a met target hands off to the **highest-ranked** category
@@ -210,8 +268,9 @@ that one fact:
   target out from under a Start already pressed.
 - A one-time task is a `Category` with `expiresOn` set — the start of the day
   it was added — kept in the same `settings.categories` array, inserted at
-  index 0 (`AppModel+Tasks.swift`). There is no second list on purpose:
-  everything that walks categories treats a task as one. `expireTasks()` runs
+  index 0 (`AppModel+Tasks.swift`). Not a second list, on purpose:
+  everything that walks categories must treat a task as one (a finished
+  project, below, is the opposite case and *is* a second list). `expireTasks()` runs
   on every `handleDayChange` *before* `realignTarget()`, so a target left on a
   gone task is re-aimed by the existing start-of-day rule, and from `load()`
   for models built without a launch. Both it and `addTask`'s aim skip a focus
@@ -223,6 +282,40 @@ that one fact:
   `currentIndex` from that, never from the slot it asked for. Assuming the
   request succeeded is how a refused move once left the gesture steering a
   different row and reordering it.
+- A project is a `Category` with `project: ProjectInfo?` set, in the same
+  `settings.categories` array, for the reason a task is: `resolve`,
+  `todayProgress`, the advance, the goal total and the URL scheme see it as a
+  category and needed no change. A task is never a project (`setProject`
+  refuses one). A **finished** project is the opposite case and lives in a
+  list of its own, `settings.finishedProjects`: it must be walked by
+  *nothing*, and a `finishedOn` on the category would need a filter at every
+  one of those sites — the one that was missed would put a dead project back
+  in the ranking. Its records keep its name, as `removeCategory`'s archiving
+  does, and the name stays **reserved** (`isFinishedProjectName`, which add,
+  rename and the bucket's rename all check) until the card is removed or the
+  project reopened, or a new category of that name would silently absorb the
+  history and grow the finished card. Reopening appends at the *end* of the
+  ranking — below every task, which keeps the tasks-on-top line without
+  looking for it — so a click in History cannot re-aim the day. A project's
+  start is derived from its first record, never stored.
+- `finishProject` is **refused while a focus session aimed at the project is
+  in flight**, running or paused (`canFinishProject`): the session's record
+  resolves its target when it ends, a gone name resolves to the bucket, and
+  the card would be one short for good. In its one assignment to `settings`
+  it also **re-aims a target it takes with it** — `CategoryAdvance.topUnmet`
+  over the remaining rows with auto-advance on, else the bucket — and clears
+  the pin. A target name left behind reads as the bucket, and
+  `realignTarget()` only leaves a target that is *met*, so it stayed there
+  until midnight, or for good with auto-advance off. `removeCategory`
+  deliberately still leaves the name: finishing the project just worked on
+  is the common case, removing the current target is not, and changing
+  removal is a decision of its own. The two differing is not an
+  inconsistency to tidy away.
+- **Lifetime stats are never computed in `todayProgress`**, which runs on
+  every model change; they are a pass over every record. `projectStats(now:)`
+  runs when `ProjectList` draws — its own `View`, so History's hover state
+  does not re-run it — and `lifetimeLine(forRowID:now:)` inside the row's
+  count popover closure, only while the popover is open.
 - `Phase` has **four** cases, and `.breakReady` is a state of its own, not a
   flavour of idle: a finished session's break is armed at its configured length
   waiting to be started or skipped. Anything that switches on phase must handle
@@ -326,6 +419,19 @@ strands every existing install permanently. One-time Apple-side setup is in
   `TaskExpiry.surviving(_:today:)`, `TaskExpiry.moveKeepsTasksOnTop(_:from:to:)`
   `TaskExpiry.reachableDestination(_:from:towards:)`,
   `NudgeDue.action(due:now:)`,
+  `SessionLength.worked(plannedMinutes:remaining:)`, `HoursFormat.text(minutes:)`,
+  `ProjectEstimate.parse(_:)`,
+  `ProjectDraft.isDirty(openedWith:tracking:estimateText:)`,
+  `ProjectStats.compute(records:requests:fallbackMinutes:calendar:)`,
+  the strings in `ProjectReadout`,
+  `TrendLayout.week(atX:width:slots:filled:)`,
+  `TrendLayout.centerX(ofWeek:width:slots:filled:)`,
+  `StoreBackup.timestampedName(schemaVersion:at:)`,
+  `StoreBackup.fixedName(schemaVersion:)`,
+  `StoreBackup.versionsOlderBuildsMayHaveBackedUp(current:)`,
+  `HistoryTab.Grouping.named(_:)`,
+  `HistoryTab.Grouping.offered(categoriesEnabled:hasProjects:)`,
+  `HistoryTab.Grouping.fallback(for:offered:)`,
   `SingleInstance.request(for:)`, `SingleInstance.urls(fromPayload:)` and
   `Shortcut.canBeGlobal(keyCode:carbonModifiers:)`
   are pure and unit-tested; views are thin over them. Follow that shape: new

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Projects.** Turn a category into a project and it keeps score for as long
+  as you work on it: total hours, days worked, a week-by-week trend, and —
+  with an estimate in hours — how far along you are and roughly when you'll be
+  done at your current pace. Add one from Settings, or turn an existing
+  category into one with the `…` on its row; everything already logged under
+  that name counts. Find them under **Projects** in History, one card each.
+  Finish one and it leaves the Focus tab but its card stays, with what it took
+  and when; reopen it if it wasn't finished after all, or remove the card and
+  keep the pomodoros.
+
 ### Changed
 
 - **Pomodoros remember how long they were.** Each one now records its length,
@@ -15,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   records the time you actually worked. Ones logged before this update are
   counted at your current Focus length. The CSV export gains a `minutes`
   column.
+- **The backup an older version makes is kept.** Open your history in an
+  older Pomodoro Count and it saves a copy beside `data.json` first, but under
+  a fixed name that its next run writes over. This version renames any such
+  copy with a timestamp when it starts, and dates the copies it makes itself.
 
 ### Fixed
 

@@ -125,8 +125,8 @@ pointer names that day and its count — the other bars dim, or the square takes
 ring, so it's clear which day you're reading. Today's count resets at midnight;
 past days stay in history.
 
-**Export CSV…** writes the lot to a spreadsheet — one row per pomodoro, so you
-can group it however you like.
+**Export CSV…** writes the lot to a spreadsheet — one row per pomodoro, with
+its length in minutes, so you can group it however you like.
 
 **Categories** are optional. Turn them on in Settings and the log button becomes
 one row per category, each with its own daily goal — Work 4, AI study 1, Music 1
@@ -145,6 +145,23 @@ moves when you move it.
 it files a pomodoro to that category, or takes one back if you counted one too
 many. History gains a **By category** view too, and deleting a category never
 deletes its history.
+
+**Projects** are categories that keep score over their whole life. Add one
+from Settings, or turn an existing category into one with the **…** on its row
+— everything already logged under that name counts. History gains a
+**Projects** view with a card for each: total hours, days worked, today and
+the last 7 days, and a week-by-week trend of the last 26 weeks. Give it an
+estimate in hours and the card adds how far along you are and roughly when
+you'll finish at your current pace. **Finish project** takes it off the Focus
+tab and keeps its card, with what it took and when; **Reopen** puts it back at
+the bottom of your list. Removing a finished card keeps its pomodoros in your
+history, and adding the name back later reunites them.
+
+Hours come from the length of each pomodoro, recorded when it's logged: the
+session's length for the built-in timer, the time you actually worked if you
+end one early with the cup, and your Focus setting at that moment for anything
+logged by hand or from hardware. Pomodoros logged before version 1.7 kept no
+length and are counted at your current Focus setting.
 
 **Streaks and reminders.** Two or more consecutive days with a pomodoro puts a
 flame and a count in the header — and an empty morning doesn't break
@@ -173,7 +190,7 @@ One plain-text JSON file:
 ~/Library/Application Support/PomodoroCount/data.json
 ```
 
-Timestamps of your pomodoros and your settings. That's everything. Back it up or
+Timestamps and lengths of your pomodoros, and your settings. That's everything. Back it up or
 edit it as you like.
 
 The app talks to the network for exactly one reason: checking whether a newer

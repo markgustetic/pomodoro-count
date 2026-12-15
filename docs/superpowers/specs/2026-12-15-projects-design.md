@@ -459,3 +459,67 @@ Under `[Unreleased]`:
   its length, so changing your Focus length later doesn't rewrite the hours
   you've already put in. Ones logged before this update are counted at your
   current Focus length. The CSV export gains a `minutes` column."
+
+## What changed during implementation
+
+2026-12-15. Where the shipped feature departs from the text above, and why.
+The code and AGENTS.md describe what shipped; this section only marks the
+differences.
+
+- **"last 7 days", not "this week".** `ProjectReadout.recent` reads "1.7 h
+  today · 6.5 h last 7 days". The figure is the same rolling window as
+  History's "This week" tile, but the trend beside it is in calendar weeks,
+  and "this week" next to a different number on the last bar read as a
+  contradiction.
+- **The trend is a fixed grid**, not one capsule per week across the full
+  width. Every card draws `ProjectStats.maxWeeks` (26) slots with the weeks
+  right-aligned and an empty lead-in for a younger project, so bars are the
+  same width on every card and every last slot is the same week; dividing the
+  strip by the project's own week count made a four-week project four wide
+  slabs. Bars are small rounded rectangles (radius 2), not capsules: a
+  capsule's round end ate a third of a short bar. Hit-testing and the forced
+  preview hover go through `TrendLayout`, not `SparklineLayout.index`
+  directly, and the hover card hangs off the whole card (`TrendTooltipHost`),
+  clamped inside its padding.
+- **Projections stop at five years.** `Outlook` gained `.farOff`; past
+  `ProjectStats.farOffYears` the card says "more than 5 years away" instead
+  of a date. The projection divides by the unrounded pace (the rounded one
+  turned 0.6 min a week into 1 and named a date years early), and
+  `hasRecentWork` lets the card say "under 1 min a week" rather than "0 min
+  a week" beside a date.
+- **The trend ends at the week of `endingAt`**, not of the last record, so
+  one record dated in the future cannot drag the 26-week window past every
+  real week. Weeks step by the calendar's own week interval and day windows
+  snap to `startOfDay`: in America/Santiago, where DST skips midnight on a
+  week's first day, adding a week to that 01:00 start zeroed every later
+  bar.
+- **Finishing re-aims the target.** The text above says a target left on a
+  finished project "resolves to the bucket until the next record or pick". It
+  did not correct itself: `realignTarget()` only leaves a *met* target, so it
+  stayed on the bucket until midnight, or for good with auto-advance off.
+  `finishProject` now aims at `CategoryAdvance.topUnmet` over the remaining
+  rows (auto-advance on) or the bucket (off), in its one assignment.
+  `removeCategory` is deliberately unchanged.
+- **Finish is disabled in the options popover while it holds an unsaved
+  edit** (`ProjectDraft.isDirty`). Finish acts on the stored values, so an
+  estimate typed and then Finish pressed was silently dropped.
+- **The Remove confirmation reads** "Only this card is removed. Its pomodoros
+  stay in your history, and adding the name back later reunites it with
+  them."
+- **`ProjectEstimate`'s empty case is `.empty`**, not `.none`: once the value
+  is optional, `== .none` means "is nil".
+- **Schema backups are timestamped.** This build names a newer-schema copy
+  `data-v<N>-<unix seconds>-backup.json` (`StoreBackup`) and, on every load of
+  an existing store, renames any fixed-name `data-v<N>-backup.json` an older
+  build left, because shipped version-1 builds write `data-v2-backup.json` and
+  overwrite it on the next downgrade.
+- **Clamps on decode.** `Settings.workMinutes` is floored at 1, since it is
+  now stamped into records; `ProjectInfo` and `FinishedProject` clamp a stored
+  estimate through `ProjectInfo.clampedEstimate` (below 1 is none, above 9999
+  is 9999). `FinishedProject` also defaults a missing id or goal rather than
+  failing the whole store.
+- **`Tools/seed-projects.py`** turns a `--seed-store` file into one with two
+  live projects and a finished one, dated relative to today, and aims the
+  target at Alpha because `--preview` never realigns. It refuses any store
+  whose first two categories are not Alpha and Bravo, so it cannot replace
+  real history.
