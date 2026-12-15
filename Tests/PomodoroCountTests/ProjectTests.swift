@@ -88,6 +88,48 @@ import Foundation
         #expect(m.settings.categories.allSatisfy { !$0.isProject })
     }
 
+    /// Zero hours in the popover's field never reaches here (the parser
+    /// refuses it), but a value that arrives some other way is normalised to
+    /// a project with nothing to measure against, not stored as zero.
+    @Test func aZeroEstimateIsStoredAsAProjectWithNoEstimate() {
+        let (m, _) = makeCategorised()
+        #expect(m.setProject(id: m.settings.categories[0].id, ProjectInfo(estimateHours: 0)))
+        #expect(m.settings.categories[0].project == ProjectInfo())
+    }
+
+    /// "Not a project" asked of a row that already isn't one is a success
+    /// that changes nothing, so the popover's Done can't fail on it.
+    @Test func turningOffAProjectThatIsNotOneChangesNothing() {
+        let (m, _) = makeCategorised()
+        let before = m.settings.categories
+        #expect(m.setProject(id: before[1].id, nil))
+        #expect(m.settings.categories == before)
+    }
+
+    /// Renaming rewrites the row's name and its records; the project rides
+    /// along with the row, or a rename would silently end the project.
+    @Test func renamingAProjectKeepsItAProject() {
+        let (m, _) = makeCategorised()
+        let id = m.settings.categories[0].id
+        m.setProject(id: id, ProjectInfo(estimateHours: 80))
+        #expect(m.renameCategory(id: id, to: "Thesis"))
+        #expect(m.settings.categories[0].name == "Thesis")
+        #expect(m.settings.categories[0].project == ProjectInfo(estimateHours: 80))
+    }
+
+    /// Every mutation of `settings` is a save, so an unchanged value must not
+    /// mutate. Checked by removing the file: a save would put it back, and
+    /// unlike a modification date that needs no clock resolution to trust.
+    @Test func settingTheSameProjectAgainDoesNotWriteTheStore() throws {
+        let (m, url) = makeCategorised()
+        let id = m.settings.categories[0].id
+        m.setProject(id: id, ProjectInfo(estimateHours: 80))
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        try FileManager.default.removeItem(at: url)
+        #expect(m.setProject(id: id, ProjectInfo(estimateHours: 80)))
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
     // MARK: Persistence
 
     /// A project with no estimate encodes as an empty object, and has to come
@@ -110,6 +152,27 @@ import Foundation
         let m = AppModel(storeURL: url)
         #expect(m.settings.categories.map(\.name) == ["Work"])
         #expect(m.settings.categories[0].project == nil)
+    }
+
+    /// A store written by hand, or damaged, may hold an estimate the form
+    /// would never have let through. It loads clamped, by the same rule
+    /// `normalized` applies, rather than as-is: later arithmetic multiplies
+    /// hours by 60, and an `Int.max` there traps.
+    @Test func aStoredEstimateOutOfRangeLoadsClamped() throws {
+        func loaded(_ project: String) throws -> ProjectInfo? {
+            let url = try storeURL(containing: """
+            {"records":[],"settings":{"categoriesEnabled":true,"categories":[\
+            {"id":"E0E4B0A0-0000-0000-0000-000000000001","name":"Work","dailyGoal":4,\
+            "project":\(project)}]}}
+            """)
+            return AppModel(storeURL: url).settings.categories.first?.project
+        }
+        #expect(try loaded(#"{"estimateHours":0}"#) == ProjectInfo())
+        #expect(try loaded(#"{"estimateHours":-5}"#) == ProjectInfo())
+        #expect(try loaded(#"{"estimateHours":9223372036854775807}"#)
+                == ProjectInfo(estimateHours: 9999))
+        #expect(try loaded("{}") == ProjectInfo())
+        #expect(try loaded(#"{"estimateHours":80}"#) == ProjectInfo(estimateHours: 80))
     }
 
     // MARK: Progress rows

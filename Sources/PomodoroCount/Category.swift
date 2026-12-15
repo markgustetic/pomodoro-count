@@ -18,9 +18,31 @@ struct ProjectInfo: Codable, Equatable {
     /// cap is the cap. The add form refuses both before they get here; this
     /// is for a value that arrives some other way.
     var normalized: ProjectInfo {
-        ProjectInfo(estimateHours: estimateHours.flatMap {
-            $0 < Self.estimateRange.lowerBound ? nil : min($0, Self.estimateRange.upperBound)
-        })
+        ProjectInfo(estimateHours: Self.clampedEstimate(estimateHours))
+    }
+
+    /// The one statement of the rule `normalized` and the decoder both apply,
+    /// so the two can never disagree. Static and internal because any other
+    /// stored type that carries an estimate has to read it the same way.
+    static func clampedEstimate(_ hours: Int?) -> Int? {
+        hours.flatMap {
+            $0 < estimateRange.lowerBound ? nil : min($0, estimateRange.upperBound)
+        }
+    }
+
+    init(estimateHours: Int? = nil) {
+        self.estimateHours = estimateHours
+    }
+
+    /// Clamps on the way in, rather than trusting the file. The synthesized
+    /// decoder would load a hand-edited or damaged `data.json` as-is — zero,
+    /// a negative, `Int.max` — and later arithmetic multiplies hours by 60,
+    /// which traps on overflow. Encoding stays synthesized: what the app
+    /// writes is already in range.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        estimateHours = Self.clampedEstimate(
+            try container.decodeIfPresent(Int.self, forKey: .estimateHours))
     }
 }
 

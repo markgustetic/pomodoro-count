@@ -9,7 +9,10 @@ import Foundation
 /// share one reading of it, and so the edges are tested.
 enum ProjectEstimate: Equatable {
     /// Nothing typed: a project without an estimate.
-    case none
+    ///
+    /// Not called `none`: the moment a value of this type is optional,
+    /// `== .none` resolves to `Optional.none` and silently means "is nil".
+    case empty
     /// Whole hours within `ProjectInfo.estimateRange`.
     case hours(Int)
     /// Something typed that isn't that. The form disables its button and
@@ -18,13 +21,13 @@ enum ProjectEstimate: Equatable {
 
     static func parse(_ text: String) -> ProjectEstimate {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return .none }
+        guard !trimmed.isEmpty else { return .empty }
         guard let value = Int(trimmed), ProjectInfo.estimateRange.contains(value)
         else { return .invalid }
         return .hours(value)
     }
 
-    /// The hours to store, or nil for both "none" and "invalid" — a caller
+    /// The hours to store, or nil for both "empty" and "invalid" — a caller
     /// that must tell those apart compares against `.invalid` first.
     var value: Int? {
         if case .hours(let hours) = self { return hours }

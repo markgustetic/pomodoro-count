@@ -4,8 +4,8 @@ import Testing
 @Suite struct ProjectEstimateTests {
 
     @Test func anEmptyFieldIsNoEstimate() {
-        #expect(ProjectEstimate.parse("") == .none)
-        #expect(ProjectEstimate.parse("   ") == .none)
+        #expect(ProjectEstimate.parse("") == .empty)
+        #expect(ProjectEstimate.parse("   ") == .empty)
     }
 
     @Test func wholeHoursInRangeAreAccepted() {
@@ -25,7 +25,7 @@ import Testing
 
     @Test func valueIsTheHoursOrNothing() {
         #expect(ProjectEstimate.hours(80).value == 80)
-        #expect(ProjectEstimate.none.value == nil)
+        #expect(ProjectEstimate.empty.value == nil)
         #expect(ProjectEstimate.invalid.value == nil)
     }
 }
