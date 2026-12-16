@@ -323,7 +323,15 @@ that one fact:
   every model change; they are a pass over every record. `projectStats(now:)`
   runs when `ProjectList` draws — its own `View`, so History's hover state
   does not re-run it — and `lifetimeLine(forRowID:now:)` inside the row's
-  count popover closure, only while the popover is open.
+  count popover closure, only while the popover is open. The one exception
+  is a project row's lifetime *count* (`CategoryProgress.lifetime`, "32
+  total" under the name): `todayProgress` already walks every record to find
+  today's, so the count is one dictionary bump per record on that same pass,
+  keyed by the name as stored and normalized once afterwards, and skipped
+  outright when there is no project. Hours, days and the trend need the
+  calendar for every record and stay out. The total sits *under* the name
+  because beside it the two shared a line with the dots, and a long name
+  with an 8-dot goal was squeezed to nothing.
 - `Phase` has **four** cases, and `.breakReady` is a state of its own, not a
   flavour of idle: a finished session's break is armed at its configured length
   waiting to be started or skipped. Anything that switches on phase must handle

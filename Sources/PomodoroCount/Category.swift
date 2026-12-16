@@ -191,6 +191,18 @@ struct CategoryProgress: Identifiable {
     /// memberwise initialiser's existing call sites keep working.
     var isProject: Bool = false
 
+    /// Every pomodoro ever logged to a project, today's included. nil for
+    /// anything that isn't one — a category's history is in History, and a
+    /// second number on every row would bury the one that says how today is
+    /// going. A count only: hours need each record's length and the calendar,
+    /// and stay with `ProjectStats`.
+    var lifetime: Int? = nil
+
+    /// "38 total", beside the project's name. "total" rather than a bare
+    /// number, which next to "2/4" would read as a third part of today's
+    /// count. No singular to get wrong: "1 total" is how it is said.
+    var lifetimeText: String? { lifetime.map { "\($0) total" } }
+
     /// A goal of 0 means "no target", so it can never be met.
     var isMet: Bool { goal > 0 && done >= goal }
 
@@ -216,7 +228,9 @@ struct CategoryProgress: Identifiable {
         // tomorrow.
         let task = isTask ? ", today only" : ""
         // Likewise the flag: the glyph is decoration, this is the statement.
-        let project = isProject ? ", project" : ""
+        // The total last, after the word that says what it is a total of.
+        let project = (isProject ? ", project" : "")
+            + (lifetime.map { ", \($0) in total" } ?? "")
         guard goal > 0 else {
             return "\(done) \(done == 1 ? "pomodoro" : "pomodoros")" + target + task + project
         }

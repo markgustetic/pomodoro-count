@@ -131,10 +131,32 @@ struct CategoryRow: View {
                         .accessibilityHidden(true)
                 }
 
-                Text(progress.name)
-                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(progress.name)
+                        .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    if let total = progress.lifetimeText {
+                        // Under the name, not beside it or beside today's
+                        // count. Beside the name it was tried first: the two
+                        // share one line's width with the dots, and a long
+                        // name with an 8-dot goal and a four-digit total was
+                        // squeezed to nothing — the row rendered with no
+                        // name at all. Beside the count it would push "2/4"
+                        // out of the column every other row keeps. Here it
+                        // takes no width from anything, at the cost of a
+                        // project row standing a line taller. Dim and a size
+                        // down, so today's count stays the number the row is
+                        // about. Hidden from VoiceOver, which hears it in
+                        // the row's value.
+                        Text(total)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(palette.textDim)
+                            .lineLimit(1)
+                            .accessibilityHidden(true)
+                    }
+                }
 
                 Spacer(minLength: 6)
 

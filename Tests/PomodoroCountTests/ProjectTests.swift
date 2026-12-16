@@ -192,6 +192,61 @@ import Foundation
         #expect(goalless.accessibilityValue == "3 pomodoros, project")
     }
 
+    // MARK: The lifetime count on the row
+
+    /// Today's count and the lifetime one are different numbers, and only a
+    /// project carries the second. The old records are spelled differently
+    /// on purpose: a name is matched the way every other tally matches it.
+    @Test func aProjectRowCarriesEveryPomodoroItEverHad() {
+        let (m, _) = makeCategorised()
+        m.setProject(id: m.settings.categories[0].id, ProjectInfo())
+        let longAgo = Date().addingTimeInterval(-40 * 86_400)
+        m.records = [Record(at: longAgo, source: "manual", category: "WORK"),
+                     Record(at: longAgo, source: "manual", category: " work"),
+                     Record(at: longAgo, source: "manual", category: "Work"),
+                     Record(at: longAgo, source: "manual", category: "Music"),
+                     Record(at: longAgo, source: "manual"),
+                     Record(at: Date(), source: "manual", category: "Work"),
+                     Record(at: Date(), source: "manual", category: "Work")]
+        let rows = m.todayProgress
+        #expect(rows.map(\.done) == [2, 0, 0])
+        #expect(rows.map(\.lifetime) == [5, nil, nil])
+    }
+
+    /// The row and the card in History must not disagree about one project.
+    @Test func theRowCountsWhatTheCardCounts() {
+        let (m, _) = makeCategorised()
+        m.setProject(id: m.settings.categories[0].id, ProjectInfo(estimateHours: 10))
+        let longAgo = Date().addingTimeInterval(-200 * 86_400)
+        m.records = Array(repeating: Record(at: longAgo, source: "manual", category: "Work"),
+                          count: 7)
+            + [Record(at: Date(), source: "timer", category: "work", minutes: 12)]
+        #expect(m.todayProgress[0].lifetime == 8)
+        #expect(m.todayProgress[0].lifetime == m.projectStats()["work"]?.pomodoros)
+    }
+
+    /// Zero, not nothing: a project that hasn't started still says where it
+    /// stands, and the row doesn't change shape on its first pomodoro.
+    @Test func aProjectNotYetStartedCountsZero() {
+        let (m, _) = makeCategorised()
+        m.setProject(id: m.settings.categories[1].id, ProjectInfo())
+        #expect(m.todayProgress.map(\.lifetime) == [nil, 0, nil])
+    }
+
+    @Test func theLifetimeCountReadsAsATotal() {
+        func row(_ lifetime: Int?) -> CategoryProgress {
+            CategoryProgress(id: "x", name: "Thesis", done: 1, goal: 2, isFallback: false,
+                             isTarget: true, isProject: lifetime != nil, lifetime: lifetime)
+        }
+        #expect(row(38).lifetimeText == "38 total")
+        #expect(row(1).lifetimeText == "1 total")
+        #expect(row(0).lifetimeText == "0 total")
+        #expect(row(nil).lifetimeText == nil)
+        #expect(row(38).accessibilityValue
+                == "1 of 2 pomodoros, session target, project, 38 in total")
+        #expect(row(nil).accessibilityValue == "1 of 2 pomodoros, session target")
+    }
+
     // MARK: Stats
 
     @Test func hasProjectsOnlyOnceThereIsOne() {

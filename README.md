@@ -148,7 +148,8 @@ deletes its history.
 
 **Projects** are categories that keep score over their whole life. Add one
 from Settings, or turn an existing category into one with the **…** on its row
-— everything already logged under that name counts. History gains a
+— everything already logged under that name counts. Its row on the Focus tab
+shows its total pomodoros under the name, alongside today's count. History gains a
 **Projects** view with a card for each: total hours, days worked, today and
 the last 7 days, and a week-by-week trend of the last 26 weeks. Give it an
 estimate in hours and the card adds how far along you are and roughly when

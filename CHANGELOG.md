@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A project's total on the Focus tab.** Each project row now shows every
+  pomodoro it has ever had — "32 total" — under its name, on the same row as
+  today's count, so you no longer have to open History to see where a project
+  stands.
+
 ## [1.7.0] - 2026-12-15
 
 ### Added

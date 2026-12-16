@@ -64,10 +64,28 @@ extension AppModel {
         // the per-category scans grew with both the category count and the
         // age of the store. Bucketless records tally under "" — same
         // convention `categoryTotals` uses.
+        //
+        // A project's lifetime count rides on the same pass, and only when
+        // there is a project to show it on. It is tallied under the name as
+        // stored and the names are normalized once afterwards, so the cost
+        // per record is one dictionary bump rather than a string rebuilt for
+        // every record on every model change. Counts only: hours and the
+        // rest of a project's stats need the calendar for every record, and
+        // stay out of here (`projectStats`, `lifetimeLine`).
         let cal = Calendar.current
+        let countsLifetime = settings.categories.contains(where: \.isProject)
         var doneToday: [String: Int] = [:]
-        for record in records where cal.isDateInToday(record.at) {
+        var everByStoredName: [String: Int] = [:]
+        for record in records {
+            if countsLifetime, let name = record.category {
+                everByStoredName[name, default: 0] += 1
+            }
+            guard cal.isDateInToday(record.at) else { continue }
             doneToday[record.category.map(Category.normalized) ?? "", default: 0] += 1
+        }
+        var ever: [String: Int] = [:]
+        for (name, count) in everByStoredName {
+            ever[Category.normalized(name), default: 0] += count
         }
 
         var rows = settings.categories.map { category in
@@ -79,7 +97,11 @@ extension AppModel {
                 isFallback: false,
                 isTarget: normalizedTarget == Category.normalized(category.name),
                 isTask: category.isTask,
-                isProject: category.isProject)
+                isProject: category.isProject,
+                // Zero for a project with nothing logged, never nil: nil is
+                // "not a project".
+                lifetime: category.isProject
+                    ? ever[Category.normalized(category.name)] ?? 0 : nil)
         }
 
         // Unconditional: it is the only row that can take a pomodoro belonging
