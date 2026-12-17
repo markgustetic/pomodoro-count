@@ -133,7 +133,8 @@ extension AppModel {
             name: category.name,
             estimateHours: category.project?.estimateHours,
             dailyGoal: category.dailyGoal,
-            finishedOn: now))
+            finishedOn: now,
+            streakDaysPerWeek: category.project?.streakDaysPerWeek))
         retarget(&updated, after: category)
         settings = updated
         return true
@@ -164,7 +165,8 @@ extension AppModel {
         updated.categories.append(Category(
             name: entry.name,
             dailyGoal: entry.dailyGoal,
-            project: ProjectInfo(estimateHours: entry.estimateHours)))
+            project: ProjectInfo(estimateHours: entry.estimateHours,
+                                 streakDaysPerWeek: entry.streakDaysPerWeek)))
         settings = updated
         return true
     }

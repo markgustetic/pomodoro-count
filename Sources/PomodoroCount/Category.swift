@@ -3,22 +3,39 @@ import Foundation
 /// What makes a category a project: it keeps score over its whole life, and
 /// may have a total to measure that against.
 ///
-/// A struct holding one field, rather than a `Bool` and a loose estimate on
-/// `Category`: the kind and its data arrive and leave together, so a category
-/// can never carry an estimate it has no use for. A project with no estimate
-/// is `ProjectInfo()`, which is not the same as no project.
+/// A struct of its own, rather than a `Bool` and loose fields on `Category`:
+/// the kind and its data arrive and leave together, so a category can never
+/// carry an estimate or a streak target it has no use for. A project with
+/// neither is `ProjectInfo()`, which is not the same as no project.
 struct ProjectInfo: Codable, Equatable {
     /// The whole job, in hours. nil for a project with nothing to measure
     /// against — a plain lifetime counter.
     var estimateHours: Int?
 
+    /// How many days a week the project is meant to be worked on, for a
+    /// streak counted in weeks. nil is the streak every project had before
+    /// this existed: every day, counted in days.
+    ///
+    /// No schema bump for it, unlike a record's `minutes`: an older build
+    /// that rewrites the file drops the key, and what is lost is a setting
+    /// the user picks again in two clicks, not history that cannot be
+    /// worked out again.
+    var streakDaysPerWeek: Int?
+
     static let estimateRange = 1...9999
+
+    /// 1 to 6. Seven days a week is what "every day" already is, and
+    /// offering it twice would mean two streaks that look alike and count
+    /// in different units.
+    static let streakDaysRange = 1...6
 
     /// The form the model stores. Below 1 is no estimate at all; above the
     /// cap is the cap. The add form refuses both before they get here; this
-    /// is for a value that arrives some other way.
+    /// is for a value that arrives some other way. The streak target goes
+    /// by the same rule.
     var normalized: ProjectInfo {
-        ProjectInfo(estimateHours: Self.clampedEstimate(estimateHours))
+        ProjectInfo(estimateHours: Self.clampedEstimate(estimateHours),
+                    streakDaysPerWeek: Self.clampedStreakDays(streakDaysPerWeek))
     }
 
     /// The one statement of the rule `normalized` and the decoder both apply,
@@ -30,8 +47,18 @@ struct ProjectInfo: Codable, Equatable {
         }
     }
 
-    init(estimateHours: Int? = nil) {
+    /// The estimate's rule, for the streak target: below the range is no
+    /// weekly target, above it is the cap. Shared with `FinishedProject`,
+    /// which stores the same number.
+    static func clampedStreakDays(_ days: Int?) -> Int? {
+        days.flatMap {
+            $0 < streakDaysRange.lowerBound ? nil : min($0, streakDaysRange.upperBound)
+        }
+    }
+
+    init(estimateHours: Int? = nil, streakDaysPerWeek: Int? = nil) {
         self.estimateHours = estimateHours
+        self.streakDaysPerWeek = streakDaysPerWeek
     }
 
     /// Clamps on the way in, rather than trusting the file. The synthesized
@@ -43,6 +70,8 @@ struct ProjectInfo: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         estimateHours = Self.clampedEstimate(
             try container.decodeIfPresent(Int.self, forKey: .estimateHours))
+        streakDaysPerWeek = Self.clampedStreakDays(
+            try container.decodeIfPresent(Int.self, forKey: .streakDaysPerWeek))
     }
 }
 
@@ -66,15 +95,20 @@ struct FinishedProject: Codable, Identifiable, Equatable {
     var estimateHours: Int?
     /// Kept only so reopening can put the row back as it was.
     var dailyGoal: Int
+    /// Likewise: a finished project has no streak, but a reopened one gets
+    /// back the target it had. Defaulted last so the existing call sites,
+    /// which have none to pass, keep compiling.
+    var streakDaysPerWeek: Int?
     var finishedOn: Date
 
     init(id: UUID = UUID(), name: String, estimateHours: Int?, dailyGoal: Int,
-         finishedOn: Date) {
+         finishedOn: Date, streakDaysPerWeek: Int? = nil) {
         self.id = id
         self.name = name
         self.estimateHours = estimateHours
         self.dailyGoal = dailyGoal
         self.finishedOn = finishedOn
+        self.streakDaysPerWeek = streakDaysPerWeek
     }
 
     /// Field by field, for the two reasons `ProjectInfo.init(from:)` and
@@ -95,6 +129,8 @@ struct FinishedProject: Codable, Identifiable, Equatable {
         estimateHours = ProjectInfo.clampedEstimate(
             try c.decodeIfPresent(Int.self, forKey: .estimateHours))
         dailyGoal     = try c.decodeIfPresent(Int.self, forKey: .dailyGoal) ?? 1
+        streakDaysPerWeek = ProjectInfo.clampedStreakDays(
+            try c.decodeIfPresent(Int.self, forKey: .streakDaysPerWeek))
         finishedOn    = try c.decode(Date.self, forKey: .finishedOn)
     }
 }
@@ -204,15 +240,27 @@ struct CategoryProgress: Identifiable {
     var lifetimeText: String? { lifetime.map { "\($0) total" } }
 
     /// Days in a row with a pomodoro for this project, by the header's rule
-    /// (`Streak.length`) applied to its records alone. nil for anything that
-    /// isn't a project, for the reason `lifetime` is; zero for a project
-    /// with no run going.
+    /// (`Streak.length`) applied to its records alone — or, for a project
+    /// with a weekly target, weeks in a row that met it (`Streak.weeks`).
+    /// nil for anything that isn't a project, for the reason `lifetime` is;
+    /// zero for a project with no run going.
     var streak: Int? = nil
 
-    /// The streak when there is one worth a flame — two days or more, the
-    /// threshold the header uses — and nil otherwise, so the row draws
-    /// nothing rather than "1".
+    /// The project's weekly target, when it has one: `streak` is then in
+    /// weeks. nil for a daily streak, in days.
+    var streakPerWeek: Int? = nil
+
+    /// The streak when there is one worth a flame — two or more, the
+    /// threshold the header uses, in whichever unit it counts — and nil
+    /// otherwise, so the row draws nothing rather than "1".
     var streakRun: Int? { streak.flatMap { Streak.isRun($0) ? $0 : nil } }
+
+    /// What sits beside the flame. A daily run is a bare number, as in the
+    /// header; a weekly one names its unit, because "6" beside a flame is
+    /// read as days everywhere else in the app.
+    var streakText: String? {
+        streakRun.map { streakPerWeek == nil ? "\($0)" : "\($0) wk" }
+    }
 
     /// A goal of 0 means "no target", so it can never be met.
     var isMet: Bool { goal > 0 && done >= goal }
@@ -243,7 +291,10 @@ struct CategoryProgress: Identifiable {
         // streak after that — the flame is hidden from VoiceOver too.
         let project = (isProject ? ", project" : "")
             + (lifetime.map { ", \($0) in total" } ?? "")
-            + (streakRun.map { ", \($0) day streak" } ?? "")
+            + (streakRun.map { run in
+                guard let perWeek = streakPerWeek else { return ", \(run) day streak" }
+                return ", \(run) week streak at \(perWeek) \(perWeek == 1 ? "day" : "days") a week"
+            } ?? "")
         guard goal > 0 else {
             return "\(done) \(done == 1 ? "pomodoro" : "pomodoros")" + target + task + project
         }

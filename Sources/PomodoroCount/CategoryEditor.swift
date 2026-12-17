@@ -36,6 +36,8 @@ struct AddCategoryForm: View {
     @State private var asProject = false
     /// The estimate as typed. Read through `ProjectEstimate.parse`.
     @State private var estimateText = ""
+    /// Project mode only: nil is a streak counted every day.
+    @State private var streakDaysPerWeek: Int?
     @FocusState private var nameFocused: Bool
     @Environment(\.palette) private var palette
 
@@ -116,6 +118,8 @@ struct AddCategoryForm: View {
                         .font(.caption2)
                         .foregroundStyle(palette.error)
                 }
+
+                StreakTargetPicker(daysPerWeek: $streakDaysPerWeek)
             }
 
             HStack(spacing: 8) {
@@ -155,7 +159,8 @@ struct AddCategoryForm: View {
         case .category:
             added = model.addCategory(
                 name: name, dailyGoal: 1,
-                project: asProject ? ProjectInfo(estimateHours: estimate.value) : nil)
+                project: asProject ? ProjectInfo(estimateHours: estimate.value,
+                                                 streakDaysPerWeek: streakDaysPerWeek) : nil)
         case .task:
             added = model.addTask(name: name, goal: goal)
         }
@@ -163,6 +168,7 @@ struct AddCategoryForm: View {
         name = ""
         goal = 1
         estimateText = ""
+        streakDaysPerWeek = nil
         isPresented = false
     }
 }

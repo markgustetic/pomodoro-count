@@ -33,6 +33,10 @@ enum PreviewOverrides {
     /// The name of the project whose card is expanded when rendering, for
     /// the same reason: a card's detail is otherwise unreachable headlessly.
     nonisolated(unsafe) static var openProject: String?
+    /// The name of the category whose "…" options are drawn beside the
+    /// panel when rendering. A popover is a window of its own that only a
+    /// click opens, so without this its layout has no headless coverage.
+    nonisolated(unsafe) static var projectOptions: String?
 }
 
 private func applyCursor(_ inside: Bool) {

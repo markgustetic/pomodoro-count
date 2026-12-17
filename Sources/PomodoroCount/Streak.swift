@@ -42,9 +42,55 @@ enum Streak {
         cal.startOfDay(for: start.addingTimeInterval(-1))
     }
 
+    /// Consecutive weeks with a pomodoro on at least `perWeek` different
+    /// days, ending this week — or last week, for `length`'s reason one
+    /// size up: a week still in progress has not been missed yet. It counts
+    /// from the moment its target is met and is passed over until then.
+    ///
+    /// A week is the calendar's (`.weekOfYear`, so its first weekday), the
+    /// same weeks a project's trend is drawn in. Walked backwards from
+    /// today and stopped at the first week that fell short, so the cost is
+    /// the length of the run, not the age of the store.
+    static func weeks(days: Set<Date>, perWeek: Int, today: Date, calendar cal: Calendar) -> Int {
+        guard perWeek >= 1, !days.isEmpty,
+              var week = cal.dateInterval(of: .weekOfYear, for: today) else { return 0 }
+
+        var count = 0
+        var inProgress = true
+        while true {
+            if daysWorked(in: week, days: days, calendar: cal) >= perWeek {
+                count += 1
+            } else if !inProgress {
+                break
+            }
+            inProgress = false
+            // The week holding the second before this one starts, for the
+            // reason `dayBefore` gives: never a week subtracted from a start.
+            guard let previous = cal.dateInterval(of: .weekOfYear,
+                                                  for: week.start.addingTimeInterval(-1))
+            else { break }
+            week = previous
+        }
+        return count
+    }
+
+    /// How many of `days` fall in `week`, found by stepping through the
+    /// week's own days rather than testing every day ever worked.
+    private static func daysWorked(in week: DateInterval, days: Set<Date>,
+                                   calendar cal: Calendar) -> Int {
+        var worked = 0
+        var cursor = cal.startOfDay(for: week.end.addingTimeInterval(-1))
+        while cursor >= week.start {
+            if days.contains(cursor) { worked += 1 }
+            cursor = dayBefore(cursor, in: cal)
+        }
+        return worked
+    }
+
     /// A one-day "streak" is just today; there is a run to show, and to
-    /// protect, from the second day.
-    static func isRun(_ days: Int) -> Bool { days >= 2 }
+    /// protect, from the second day — or the second week, for a project
+    /// that counts in weeks.
+    static func isRun(_ count: Int) -> Bool { count >= 2 }
 
     /// The start of the day a date falls in, asking the calendar once per
     /// day instead of once per record.

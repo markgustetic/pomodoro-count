@@ -175,6 +175,49 @@ import Foundation
         #expect(try loaded(#"{"estimateHours":80}"#) == ProjectInfo(estimateHours: 80))
     }
 
+    // MARK: The streak target
+
+    /// Days a week, 1 to 6: seven a week is what "every day" already is.
+    /// Below the range is no weekly target at all; above it is the cap.
+    @Test func aStreakTargetIsClampedTheWayAnEstimateIs() {
+        #expect(ProjectInfo().streakDaysPerWeek == nil)
+        #expect(ProjectInfo(streakDaysPerWeek: 3).normalized.streakDaysPerWeek == 3)
+        #expect(ProjectInfo(streakDaysPerWeek: 0).normalized.streakDaysPerWeek == nil)
+        #expect(ProjectInfo(streakDaysPerWeek: -2).normalized.streakDaysPerWeek == nil)
+        #expect(ProjectInfo(streakDaysPerWeek: 7).normalized.streakDaysPerWeek == 6)
+        #expect(ProjectInfo(estimateHours: 80, streakDaysPerWeek: 3).normalized
+                == ProjectInfo(estimateHours: 80, streakDaysPerWeek: 3))
+    }
+
+    /// A store from before the setting has no key, and that is a daily
+    /// streak; a damaged one loads clamped rather than as-is.
+    @Test func aStoredStreakTargetLoadsClamped() throws {
+        func loaded(_ project: String) throws -> ProjectInfo? {
+            let url = try storeURL(containing: """
+            {"records":[],"settings":{"categoriesEnabled":true,"categories":[\
+            {"id":"E0E4B0A0-0000-0000-0000-000000000001","name":"Work","dailyGoal":4,\
+            "project":\(project)}]}}
+            """)
+            return AppModel(storeURL: url).settings.categories.first?.project
+        }
+        #expect(try loaded(#"{"estimateHours":80}"#)?.streakDaysPerWeek == nil)
+        #expect(try loaded(#"{"streakDaysPerWeek":3}"#) == ProjectInfo(streakDaysPerWeek: 3))
+        #expect(try loaded(#"{"streakDaysPerWeek":0}"#) == ProjectInfo())
+        #expect(try loaded(#"{"streakDaysPerWeek":9223372036854775807}"#)
+                == ProjectInfo(streakDaysPerWeek: 6))
+    }
+
+    @Test func theStreakTargetSurvivesASaveAndALoad() {
+        let (m, url) = makeCategorised()
+        let id = m.settings.categories[0].id
+        #expect(m.setProject(id: id, ProjectInfo(estimateHours: 80, streakDaysPerWeek: 4)))
+        #expect(AppModel(storeURL: url).settings.categories[0].project
+                == ProjectInfo(estimateHours: 80, streakDaysPerWeek: 4))
+        // Changing only the target is a change.
+        #expect(m.setProject(id: id, ProjectInfo(estimateHours: 80)))
+        #expect(m.settings.categories[0].project?.streakDaysPerWeek == nil)
+    }
+
     // MARK: Progress rows
 
     @Test func todayProgressMarksProjects() {
@@ -309,6 +352,57 @@ import Foundation
         let (m, _) = makeCategorised()
         m.setProject(id: m.settings.categories[1].id, ProjectInfo())
         #expect(m.todayProgress.map(\.streak) == [nil, 0, nil])
+    }
+
+    /// Noon on day `day` (0 = the week's first) of the week `weeksAgo`
+    /// weeks before this one, by the calendar the app reads.
+    private func noon(weeksAgo: Int, day: Int) -> Date {
+        let cal = Calendar.current
+        var week = cal.dateInterval(of: .weekOfYear, for: Date())!
+        for _ in 0..<weeksAgo {
+            week = cal.dateInterval(of: .weekOfYear, for: week.start.addingTimeInterval(-1))!
+        }
+        let start = cal.date(byAdding: .day, value: day, to: week.start)!
+        return cal.date(byAdding: .hour, value: 12, to: cal.startOfDay(for: start))!
+    }
+
+    /// A project with a weekly target counts weeks, and says so. The same
+    /// records under a daily streak are no run at all: two days a week is
+    /// never two days running here.
+    @Test func aWeeklyTargetCountsWeeksOnTheRow() {
+        let (m, _) = makeCategorised()
+        let id = m.settings.categories[0].id
+        m.records = [1, 2, 3].flatMap { week in
+            [0, 3].map { Record(at: noon(weeksAgo: week, day: $0), source: "manual", category: "Work") }
+        } + [Record(at: noon(weeksAgo: 3, day: 5), source: "manual", category: "Music")]
+
+        m.setProject(id: id, ProjectInfo(streakDaysPerWeek: 2))
+        #expect(m.todayProgress.map(\.streak) == [3, nil, nil])
+        #expect(m.todayProgress.map(\.streakPerWeek) == [2, nil, nil])
+
+        // Three days a week was never met.
+        m.setProject(id: id, ProjectInfo(streakDaysPerWeek: 3))
+        #expect(m.todayProgress[0].streak == 0)
+
+        m.setProject(id: id, ProjectInfo())
+        #expect(m.todayProgress[0].streakPerWeek == nil)
+        #expect((m.todayProgress[0].streak ?? 9) <= 1)
+    }
+
+    @Test func aWeeklyStreakReadsInWeeks() {
+        func row(_ streak: Int, perWeek: Int?) -> CategoryProgress {
+            CategoryProgress(id: "x", name: "Thesis", done: 1, goal: 2, isFallback: false,
+                             isTarget: false, isProject: true, lifetime: 38,
+                             streak: streak, streakPerWeek: perWeek)
+        }
+        #expect(row(14, perWeek: nil).streakText == "14")
+        #expect(row(6, perWeek: 3).streakText == "6 wk")
+        #expect(row(1, perWeek: 3).streakText == nil, "one week is not a run either")
+        #expect(row(0, perWeek: nil).streakText == nil)
+        #expect(row(6, perWeek: 3).accessibilityValue
+                == "1 of 2 pomodoros, project, 38 in total, 6 week streak at 3 days a week")
+        #expect(row(6, perWeek: 1).accessibilityValue
+                == "1 of 2 pomodoros, project, 38 in total, 6 week streak at 1 day a week")
     }
 
     /// One day is today, not a run — the rule the header's flame follows.

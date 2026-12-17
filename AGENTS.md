@@ -54,14 +54,18 @@ rather than by bullet:
   to its own argument, not to `--store`.
 - `--preview <png> [--hover] [--armed-break] [--theme Synthwave]
   [--history-range Week|Month|Year] [--history-grouping Projects]
-  [--open-project <name>] [--hover-graph <index>] [--store <path>]`
+  [--open-project <name>] [--hover-graph <index>] [--project-options <name>]
+  [--store <path>]`
   — render the whole panel headlessly and exit. The overrides are applied
   *after* the model is built, so each composes with `--store` as well as with
   the built-in demo state. `--open-project` expands one card in the Projects
   view, live or finished; `--hover-graph` then also lights a week on that
   card's trend — a *week* index, 0 = the first week the trend shows, not a
   slot on its 26-slot grid. The demo state has no projects, so both need a
-  `--store` that does.
+  `--store` that does. `--project-options` draws one Settings row's "…"
+  popover as a fourth column — a popover is its own window that only a click
+  opens, so this is its only headless coverage — and a name matching no row
+  is an error, for `--store`'s reason.
 - `--reorder-window` — hosts the panel UI in a plain window (see the harness
   rule below).
 
@@ -343,6 +347,17 @@ that one fact:
   line is drawn at its own width from a zero-width frame, so it is never
   truncated: beside an 8-dot goal the name's column is 54pt, and with the
   streak on it "37 total" rendered as "3…".
+- **A project's streak has two units, and `ProjectInfo.streakDaysPerWeek`
+  picks.** nil is every day, counted in days by `Streak.length`; 1...6 is so
+  many days a week, counted in *weeks* by `Streak.weeks`, and the row says
+  "wk" because a bare number by a flame means days everywhere else. Seven is
+  not offered — it is what "every day" is. The week in progress is the daily
+  rule's empty morning one size up: it counts once met and is passed over
+  until then, never a break. Weeks are the calendar's `.weekOfYear`, the
+  trend's weeks. The value is clamped on decode and in `normalized` by
+  `clampedStreakDays`, kept on `FinishedProject` so reopening restores it,
+  and added **without a schema bump**: an older build that rewrites the file
+  drops a setting the user can pick again, not history.
 - `Phase` has **four** cases, and `.breakReady` is a state of its own, not a
   flavour of idle: a finished session's break is armed at its configured length
   waiting to be started or skipped. Anything that switches on phase must handle
@@ -446,10 +461,11 @@ strands every existing install permanently. One-time Apple-side setup is in
   `TaskExpiry.surviving(_:today:)`, `TaskExpiry.moveKeepsTasksOnTop(_:from:to:)`
   `TaskExpiry.reachableDestination(_:from:towards:)`,
   `NudgeDue.action(due:now:)`,
-  `Streak.length(days:today:calendar:)`, `Streak.DayStarts`,
+  `Streak.length(days:today:calendar:)`,
+  `Streak.weeks(days:perWeek:today:calendar:)`, `Streak.DayStarts`,
   `SessionLength.worked(plannedMinutes:remaining:)`, `HoursFormat.text(minutes:)`,
   `ProjectEstimate.parse(_:)`,
-  `ProjectDraft.isDirty(openedWith:tracking:estimateText:)`,
+  `ProjectDraft.isDirty(openedWith:tracking:estimateText:streakDaysPerWeek:)`,
   `ProjectStats.compute(records:requests:fallbackMinutes:calendar:)`,
   the strings in `ProjectReadout`,
   `TrendLayout.week(atX:width:slots:filled:)`,

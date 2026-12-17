@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you have worked on the project two or more days running. It follows the
   header's rule — an empty morning doesn't break yesterday's run — but counts
   only that project's pomodoros, so a day spent on something else ends it.
+- **A weekly streak, for projects you don't work on every day.** A project's
+  streak can be set to so many days a week instead of every day — 1 to 6,
+  under **Streak** in the project's **…** options or when you add it. The
+  flame then counts weeks in a row that hit the target ("6 wk"), days off
+  included. The week in progress never breaks the run: it counts once you
+  reach the target, and until then last week's run stands.
 
 ### Fixed
 

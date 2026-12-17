@@ -143,10 +143,36 @@ enum PreviewRenderer {
             ? Color(hex: 0x0B0616)
             : Color(nsColor: .windowBackgroundColor)
 
+        // The row whose options are drawn as a fourth column. A name that
+        // matches no row stops the render, for `StoreError`'s reason: three
+        // columns where four were asked for looks like "that popover is
+        // empty".
+        var optionsRow: Category?
+        if let wanted = PreviewOverrides.projectOptions {
+            optionsRow = model.settings.categories.first {
+                Category.normalized($0.name) == Category.normalized(wanted)
+            }
+            if optionsRow == nil {
+                print("--preview --project-options: no category named \(wanted)")
+                exit(1)
+            }
+        }
+        let palette = model.settings.theme.palette
+
         let view = HStack(alignment: .top, spacing: 18) {
             RootView(initialTab: .focus).environmentObject(model)
             RootView(initialTab: .history).environmentObject(model)
             RootView(initialTab: .settings).environmentObject(model)
+            if let row = optionsRow {
+                // Built as `CategoryEditor` builds it, minus the writes: the
+                // picture is of what the popover opens showing.
+                ProjectOptionsPopover(
+                    name: row.name, project: row.project, isPresented: .constant(true),
+                    canFinish: model.canFinishProject(id: row.id),
+                    onFinish: row.isProject ? {} : nil,
+                    apply: { _ in })
+                .themed(palette)
+            }
         }
         .padding(18)
         .background(bg)

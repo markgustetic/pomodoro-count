@@ -291,6 +291,18 @@ import Foundation
         #expect(m.projectStats()["thesis"]?.pomodoros == 2)
     }
 
+    /// The streak target is part of how the row was, like its goal.
+    @Test func reopeningPutsTheStreakTargetBack() {
+        let (m, _) = makeProjectModel()
+        let thesis = id("Thesis", in: m)
+        #expect(m.setProject(id: thesis, ProjectInfo(estimateHours: 80, streakDaysPerWeek: 3)))
+        #expect(m.finishProject(id: thesis))
+        #expect(m.settings.finishedProjects[0].streakDaysPerWeek == 3)
+        #expect(m.reopenProject(id: m.settings.finishedProjects[0].id))
+        #expect(m.settings.categories[1].project
+                == ProjectInfo(estimateHours: 80, streakDaysPerWeek: 3))
+    }
+
     @Test func reopeningSomethingThatIsNotThereChangesNothing() {
         let (m, _) = makeProjectModel()
         #expect(!m.reopenProject(id: UUID()))

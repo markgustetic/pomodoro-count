@@ -160,11 +160,11 @@ struct CategoryRow: View {
                             // accent: on a row the accent means "target" or
                             // "goal met", and a lit flame on every project
                             // would be a third thing it meant.
-                            if let run = progress.streakRun {
+                            if let run = progress.streakText {
                                 HStack(spacing: 2) {
                                     Image(systemName: "flame.fill")
                                         .font(.system(size: 8))
-                                    Text("\(run)")
+                                    Text(run)
                                 }
                             }
                         }

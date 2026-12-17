@@ -111,10 +111,14 @@ extension AppModel {
                 // "not a project".
                 lifetime: category.isProject
                     ? ever[Category.normalized(category.name)]?.count ?? 0 : nil,
-                streak: category.isProject
-                    ? Streak.length(days: ever[Category.normalized(category.name)]?.days ?? [],
-                                    today: now, calendar: cal)
-                    : nil)
+                streak: category.project.map { project in
+                    let days = ever[Category.normalized(category.name)]?.days ?? []
+                    guard let perWeek = project.streakDaysPerWeek else {
+                        return Streak.length(days: days, today: now, calendar: cal)
+                    }
+                    return Streak.weeks(days: days, perWeek: perWeek, today: now, calendar: cal)
+                },
+                streakPerWeek: category.project?.streakDaysPerWeek)
         }
 
         // Unconditional: it is the only row that can take a pomodoro belonging

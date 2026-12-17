@@ -117,4 +117,79 @@ import Foundation
             #expect(starts.start(of: date) == cal.startOfDay(for: date))
         }
     }
+
+    // MARK: A weekly target
+
+    /// March 2026 on a Monday-first calendar: weeks start on the 2nd, 9th,
+    /// 16th and 23rd.
+    private func weeks(_ days: [Int], perWeek: Int, today: Int,
+                       firstWeekday: Int = 2) -> Int {
+        var cal = Self.utc
+        cal.firstWeekday = firstWeekday
+        func start(_ day: Int) -> Date {
+            cal.startOfDay(for: cal.date(from: DateComponents(year: 2026, month: 3, day: day, hour: 12))!)
+        }
+        return Streak.weeks(days: Set(days.map(start)), perWeek: perWeek,
+                            today: start(today), calendar: cal)
+    }
+
+    @Test func weeksThatMetTheTargetAddUp() {
+        let three = [2, 3, 4, 9, 11, 13, 16, 17, 18]
+        #expect(weeks(three, perWeek: 3, today: 18) == 3)
+        #expect(weeks(three, perWeek: 3, today: 22) == 3, "the rest of the week changes nothing")
+        #expect(weeks([], perWeek: 3, today: 18) == 0)
+    }
+
+    /// The week in progress is today's empty morning writ large: short of
+    /// its target it has not been missed yet, and it counts the moment it
+    /// is met.
+    @Test func aWeekStillInProgressNeitherCountsNorBreaks() {
+        let three = [2, 3, 4, 9, 11, 13, 16, 17, 18]
+        #expect(weeks(three, perWeek: 3, today: 23) == 3)
+        #expect(weeks(three + [23, 24], perWeek: 3, today: 24) == 3)
+        #expect(weeks(three + [23, 24, 26], perWeek: 3, today: 26) == 4)
+    }
+
+    @Test func aWeekThatFellShortEndsTheRun() {
+        // The second week has two days against a target of three.
+        #expect(weeks([2, 3, 4, 9, 11, 16, 17, 18], perWeek: 3, today: 22) == 1)
+        // Last week missed outright: nothing this week can be a run yet.
+        #expect(weeks([2, 3, 4, 9, 11, 13], perWeek: 3, today: 24) == 0)
+        #expect(weeks([2, 3, 4, 9, 11, 13, 23, 24, 25], perWeek: 3, today: 25) == 1)
+    }
+
+    /// Days, not pomodoros and not a tally: a week is met once, however far
+    /// past the target it went.
+    @Test func aWeekCountsOnceHoweverManyDaysItHad() {
+        #expect(weeks([9, 10, 11, 12, 13, 14, 15, 16], perWeek: 1, today: 16) == 2)
+        #expect(weeks([9, 10, 11, 12, 13, 14, 15], perWeek: 6, today: 15) == 1)
+    }
+
+    /// Which days share a week is the calendar's call. Saturday the 7th and
+    /// Sunday the 8th are one week where it starts on Monday and two where
+    /// it starts on Sunday.
+    @Test func theWeekIsTheCalendarsWeek() {
+        #expect(weeks([7, 8], perWeek: 2, today: 8, firstWeekday: 2) == 1)
+        #expect(weeks([7, 8], perWeek: 2, today: 8, firstWeekday: 1) == 0)
+    }
+
+    /// The week that begins on the day with no midnight starts at 01:00,
+    /// and the walk has to step over it in both directions.
+    @Test func weeksCrossTheDayThatStartsAtOne() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Santiago")!
+        cal.firstWeekday = 1
+        func start(_ month: Int, _ day: Int) -> Date {
+            cal.startOfDay(for: cal.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))!)
+        }
+        let days: Set<Date> = [start(8, 30), start(8, 31), start(9, 6), start(9, 7),
+                               start(9, 13), start(9, 14)]
+        #expect(Streak.weeks(days: days, perWeek: 2, today: start(9, 14), calendar: cal) == 3)
+        // As the days arrived: on the Sunday its week is one day in, and
+        // the week before is the run; Monday meets the target.
+        let bySunday: Set<Date> = [start(8, 30), start(8, 31), start(9, 6)]
+        #expect(Streak.weeks(days: bySunday, perWeek: 2, today: start(9, 6), calendar: cal) == 1)
+        #expect(Streak.weeks(days: bySunday.union([start(9, 7)]), perWeek: 2,
+                             today: start(9, 7), calendar: cal) == 2)
+    }
 }
