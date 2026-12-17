@@ -247,6 +247,86 @@ import Foundation
         #expect(row(nil).accessibilityValue == "1 of 2 pomodoros, session target")
     }
 
+    // MARK: The streak on the row
+
+    /// Noon `daysAgo` days ago — noon so nothing nudges it across midnight.
+    private func noon(daysAgo: Int) -> Date {
+        let cal = Calendar.current
+        let day = cal.date(byAdding: .day, value: -daysAgo, to: cal.startOfDay(for: Date()))!
+        return cal.date(byAdding: .hour, value: 12, to: day)!
+    }
+
+    /// A project's streak is its own: days in a row with a pomodoro *for
+    /// it*. The header's flame counts any pomodoro, so a day spent on Music
+    /// keeps that one alive and must not keep this one.
+    @Test func aProjectRowCarriesItsOwnStreak() {
+        let (m, _) = makeCategorised()
+        m.setProject(id: m.settings.categories[0].id, ProjectInfo())
+        m.records = [Record(at: noon(daysAgo: 3), source: "manual", category: "Music"),
+                     Record(at: noon(daysAgo: 2), source: "manual", category: "WORK"),
+                     Record(at: noon(daysAgo: 1), source: "manual", category: " work"),
+                     Record(at: noon(daysAgo: 1), source: "manual", category: "Work"),
+                     Record(at: noon(daysAgo: 0), source: "manual", category: "Work")]
+        #expect(m.todayProgress.map(\.streak) == [3, nil, nil])
+        #expect(m.streakDays == 4)
+    }
+
+    @Test func aDayOnSomethingElseBreaksTheProjectsStreak() {
+        let (m, _) = makeCategorised()
+        m.setProject(id: m.settings.categories[0].id, ProjectInfo())
+        m.records = [Record(at: noon(daysAgo: 2), source: "manual", category: "Work"),
+                     Record(at: noon(daysAgo: 1), source: "manual", category: "Music"),
+                     Record(at: noon(daysAgo: 0), source: "manual", category: "Work")]
+        #expect(m.todayProgress[0].streak == 1)
+    }
+
+    /// The header's rule, for the header's reason: nothing yet today is a
+    /// streak that hasn't grown, not one that broke at midnight.
+    @Test func anOpenTodayKeepsTheProjectsStreakAlive() {
+        let (m, _) = makeCategorised()
+        m.setProject(id: m.settings.categories[0].id, ProjectInfo())
+        m.records = [Record(at: noon(daysAgo: 2), source: "manual", category: "Work"),
+                     Record(at: noon(daysAgo: 1), source: "manual", category: "Work")]
+        #expect(m.todayProgress[0].streak == 2)
+        m.records = [Record(at: noon(daysAgo: 3), source: "manual", category: "Work"),
+                     Record(at: noon(daysAgo: 2), source: "manual", category: "Work")]
+        #expect(m.todayProgress[0].streak == 0)
+    }
+
+    /// The order records sit in is not the order they happened in: a session
+    /// that ran out during a sleep is stamped earlier than a log made on
+    /// wake. The streak must not depend on it.
+    @Test func theStreakDoesNotDependOnRecordOrder() {
+        let (m, _) = makeCategorised()
+        m.setProject(id: m.settings.categories[0].id, ProjectInfo())
+        m.records = [0, 3, 1, 5, 2, 1, 0].map {
+            Record(at: noon(daysAgo: $0), source: "manual", category: "Work")
+        }
+        #expect(m.todayProgress[0].streak == 4)
+    }
+
+    @Test func aProjectNotYetStartedHasNoStreak() {
+        let (m, _) = makeCategorised()
+        m.setProject(id: m.settings.categories[1].id, ProjectInfo())
+        #expect(m.todayProgress.map(\.streak) == [nil, 0, nil])
+    }
+
+    /// One day is today, not a run — the rule the header's flame follows.
+    @Test func theStreakIsShownOnlyOnceItIsARun() {
+        func row(_ streak: Int?) -> CategoryProgress {
+            CategoryProgress(id: "x", name: "Thesis", done: 1, goal: 2, isFallback: false,
+                             isTarget: false, isProject: true, lifetime: 38, streak: streak)
+        }
+        #expect(row(nil).streakRun == nil)
+        #expect(row(0).streakRun == nil)
+        #expect(row(1).streakRun == nil)
+        #expect(row(2).streakRun == 2)
+        #expect(row(14).streakRun == 14)
+        #expect(row(14).accessibilityValue
+                == "1 of 2 pomodoros, project, 38 in total, 14 day streak")
+        #expect(row(1).accessibilityValue == "1 of 2 pomodoros, project, 38 in total")
+    }
+
     // MARK: Stats
 
     @Test func hasProjectsOnlyOnceThereIsOne() {

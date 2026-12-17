@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pomodoro it has ever had — "32 total" — under its name, on the same row as
   today's count, so you no longer have to open History to see where a project
   stands.
+- **A project's own streak.** Beside that total, a flame and a count once
+  you have worked on the project two or more days running. It follows the
+  header's rule — an empty morning doesn't break yesterday's run — but counts
+  only that project's pomodoros, so a day spent on something else ends it.
 
 ### Fixed
 

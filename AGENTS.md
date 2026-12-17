@@ -332,10 +332,17 @@ that one fact:
   total" under the name): `todayProgress` already walks every record to find
   today's, so the count is one dictionary bump per record on that same pass,
   keyed by the name as stored and normalized once afterwards, and skipped
-  outright when there is no project. Hours, days and the trend need the
-  calendar for every record and stay out. The total sits *under* the name
-  because beside it the two shared a line with the dots, and a long name
-  with an 8-dot goal was squeezed to nothing.
+  outright when there is no project. The row's streak
+  (`CategoryProgress.streak`, the flame beside the total) rides the same
+  pass and is the one thing there that needs a record's day;
+  `Streak.DayStarts` is what makes that affordable, asking the calendar once
+  per day of history rather than once per record. Hours, days worked and the
+  trend need the calendar and each record's length, and stay out. The total
+  sits *under* the name because beside it the two shared a line with the
+  dots, and a long name with an 8-dot goal was squeezed to nothing. That
+  line is drawn at its own width from a zero-width frame, so it is never
+  truncated: beside an 8-dot goal the name's column is 54pt, and with the
+  streak on it "37 total" rendered as "3…".
 - `Phase` has **four** cases, and `.breakReady` is a state of its own, not a
   flavour of idle: a finished session's break is armed at its configured length
   waiting to be started or skipped. Anything that switches on phase must handle

@@ -69,24 +69,33 @@ extension AppModel {
         // there is a project to show it on. It is tallied under the name as
         // stored and the names are normalized once afterwards, so the cost
         // per record is one dictionary bump rather than a string rebuilt for
-        // every record on every model change. Counts only: hours and the
-        // rest of a project's stats need the calendar for every record, and
-        // stay out of here (`projectStats`, `lifetimeLine`).
+        // every record on every model change. Hours and the rest of a
+        // project's stats need the calendar for every record, and stay out
+        // of here (`projectStats`, `lifetimeLine`).
+        //
+        // The streak rides along too, and is the one thing here that needs
+        // a record's day. `Streak.DayStarts` is what keeps that affordable:
+        // it asks the calendar once per day of history, not once per record.
         let cal = Calendar.current
         let countsLifetime = settings.categories.contains(where: \.isProject)
+        var dayStarts = Streak.DayStarts(calendar: cal)
         var doneToday: [String: Int] = [:]
-        var everByStoredName: [String: Int] = [:]
+        var everByStoredName: [String: (count: Int, days: Set<Date>)] = [:]
         for record in records {
             if countsLifetime, let name = record.category {
-                everByStoredName[name, default: 0] += 1
+                everByStoredName[name, default: (0, [])].count += 1
+                everByStoredName[name]?.days.insert(dayStarts.start(of: record.at))
             }
             guard cal.isDateInToday(record.at) else { continue }
             doneToday[record.category.map(Category.normalized) ?? "", default: 0] += 1
         }
-        var ever: [String: Int] = [:]
-        for (name, count) in everByStoredName {
-            ever[Category.normalized(name), default: 0] += count
+        var ever: [String: (count: Int, days: Set<Date>)] = [:]
+        for (name, tally) in everByStoredName {
+            ever[Category.normalized(name), default: (0, [])].count += tally.count
+            ever[Category.normalized(name)]?.days.formUnion(tally.days)
         }
+        // The wall clock, as `isDateInToday` above reads it.
+        let now = Date()
 
         var rows = settings.categories.map { category in
             CategoryProgress(
@@ -101,7 +110,11 @@ extension AppModel {
                 // Zero for a project with nothing logged, never nil: nil is
                 // "not a project".
                 lifetime: category.isProject
-                    ? ever[Category.normalized(category.name)] ?? 0 : nil)
+                    ? ever[Category.normalized(category.name)]?.count ?? 0 : nil,
+                streak: category.isProject
+                    ? Streak.length(days: ever[Category.normalized(category.name)]?.days ?? [],
+                                    today: now, calendar: cal)
+                    : nil)
         }
 
         // Unconditional: it is the only row that can take a pomodoro belonging

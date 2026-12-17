@@ -203,6 +203,17 @@ struct CategoryProgress: Identifiable {
     /// count. No singular to get wrong: "1 total" is how it is said.
     var lifetimeText: String? { lifetime.map { "\($0) total" } }
 
+    /// Days in a row with a pomodoro for this project, by the header's rule
+    /// (`Streak.length`) applied to its records alone. nil for anything that
+    /// isn't a project, for the reason `lifetime` is; zero for a project
+    /// with no run going.
+    var streak: Int? = nil
+
+    /// The streak when there is one worth a flame — two days or more, the
+    /// threshold the header uses — and nil otherwise, so the row draws
+    /// nothing rather than "1".
+    var streakRun: Int? { streak.flatMap { Streak.isRun($0) ? $0 : nil } }
+
     /// A goal of 0 means "no target", so it can never be met.
     var isMet: Bool { goal > 0 && done >= goal }
 
@@ -228,9 +239,11 @@ struct CategoryProgress: Identifiable {
         // tomorrow.
         let task = isTask ? ", today only" : ""
         // Likewise the flag: the glyph is decoration, this is the statement.
-        // The total last, after the word that says what it is a total of.
+        // The total after the word that says what it is a total of, and the
+        // streak after that — the flame is hidden from VoiceOver too.
         let project = (isProject ? ", project" : "")
             + (lifetime.map { ", \($0) in total" } ?? "")
+            + (streakRun.map { ", \($0) day streak" } ?? "")
         guard goal > 0 else {
             return "\(done) \(done == 1 ? "pomodoro" : "pomodoros")" + target + task + project
         }

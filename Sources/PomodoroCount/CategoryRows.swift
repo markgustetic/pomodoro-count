@@ -150,11 +150,38 @@ struct CategoryRow: View {
                         // down, so today's count stays the number the row is
                         // about. Hidden from VoiceOver, which hears it in
                         // the row's value.
-                        Text(total)
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(palette.textDim)
-                            .lineLimit(1)
-                            .accessibilityHidden(true)
+                        HStack(spacing: 6) {
+                            Text(total)
+                                .lineLimit(1)
+
+                            // The header's flame, for this project's own run
+                            // of days, and only from the second day as there.
+                            // `textDim` like the flag, not the header's
+                            // accent: on a row the accent means "target" or
+                            // "goal met", and a lit flame on every project
+                            // would be a third thing it meant.
+                            if let run = progress.streakRun {
+                                HStack(spacing: 2) {
+                                    Image(systemName: "flame.fill")
+                                        .font(.system(size: 8))
+                                    Text("\(run)")
+                                }
+                            }
+                        }
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(palette.textDim)
+                        // Drawn at its own width from a frame of none, so
+                        // the line asks the row for nothing and is never
+                        // truncated. With the streak on it the line outgrew
+                        // the name's column beside an 8-dot goal, which
+                        // leaves that column 54pt: "37 total" and a flame
+                        // rendered as "3…", and a long run as "1… 364" —
+                        // the total gone to make room for the streak. The
+                        // overflow lands in the gap before the dots, and
+                        // past that runs below them, where the row is empty.
+                        .fixedSize()
+                        .frame(width: 0, alignment: .leading)
+                        .accessibilityHidden(true)
                     }
                 }
 
