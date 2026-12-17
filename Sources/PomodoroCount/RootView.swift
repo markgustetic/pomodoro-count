@@ -90,7 +90,7 @@ struct RootView: View {
                     .frame(width: 78)
                 // A one-day "streak" is just today; the flame appears once
                 // there is actually a run to protect.
-                if model.streakDays >= 2 {
+                if Streak.isRun(model.streakDays) {
                     HStack(spacing: 3) {
                         Image(systemName: "flame.fill")
                             .font(.system(size: 9))

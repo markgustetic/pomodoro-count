@@ -243,29 +243,16 @@ final class AppModel: ObservableObject {
             .sorted { $0.date > $1.date }
     }
 
-    /// Consecutive days with at least one pomodoro, ending today — or ending
-    /// yesterday, because a streak must not read as broken at midnight before
-    /// today's first pomodoro has had a chance to happen. One pass to bucket
-    /// the days, then a walk backwards.
+    /// Consecutive days with at least one pomodoro of any kind, ending today
+    /// or yesterday — `Streak.length` has the rule, and a project row applies
+    /// the same one to its own records. One pass to bucket the days, then a
+    /// walk backwards.
     var streakDays: Int {
         let cal = Calendar.current
-        let days = Set(records.map { cal.startOfDay(for: $0.at) })
-        guard !days.isEmpty else { return 0 }
-
-        var cursor = cal.startOfDay(for: Date())
-        if !days.contains(cursor) {
-            guard let yesterday = cal.date(byAdding: .day, value: -1, to: cursor),
-                  days.contains(yesterday) else { return 0 }
-            cursor = yesterday
-        }
-
-        var count = 0
-        while days.contains(cursor) {
-            count += 1
-            guard let previous = cal.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = previous
-        }
-        return count
+        var dayStarts = Streak.DayStarts(calendar: cal)
+        var days = Set<Date>()
+        for record in records { days.insert(dayStarts.start(of: record.at)) }
+        return Streak.length(days: days, today: Date(), calendar: cal)
     }
 
     /// Text shown next to the icon in the menu bar (count when idle or armed,

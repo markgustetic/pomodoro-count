@@ -252,6 +252,10 @@ that one fact:
   which stayed at 01:00 while every later week's key was 00:00, so every
   later bar read zero; it now steps through `dateInterval(of: .weekOfYear, …)`, and snaps
   each "last N days" window's start to `startOfDay` for the same reason.
+  The streak had the same fault walking the other way: it stepped back by
+  subtracting a day from a day's start, landed on Saturday 01:00 — the start
+  of nothing — and every run that crossed that Sunday ended on it.
+  `Streak.dayBefore` asks for the day holding the second before the start.
   Anything bucketed or scheduled by calendar unit should take that shape.
 - Every record-appending path also calls `realignTarget()` — append first, so
   the record credits the target it ran against, then realign. It holds two
@@ -435,6 +439,7 @@ strands every existing install permanently. One-time Apple-side setup is in
   `TaskExpiry.surviving(_:today:)`, `TaskExpiry.moveKeepsTasksOnTop(_:from:to:)`
   `TaskExpiry.reachableDestination(_:from:towards:)`,
   `NudgeDue.action(due:now:)`,
+  `Streak.length(days:today:calendar:)`, `Streak.DayStarts`,
   `SessionLength.worked(plannedMinutes:remaining:)`, `HoursFormat.text(minutes:)`,
   `ProjectEstimate.parse(_:)`,
   `ProjectDraft.isDirty(openedWith:tracking:estimateText:)`,

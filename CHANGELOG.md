@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   today's count, so you no longer have to open History to see where a project
   stands.
 
+### Fixed
+
+- **A streak survives a day with no midnight.** Where daylight saving skips
+  midnight — Chile, on the Sunday the clocks go forward — the day starts at
+  01:00, and the streak counted back to that day and stopped, however long
+  the run before it. It now counts straight through.
+
 ## [1.7.0] - 2026-12-15
 
 ### Added
